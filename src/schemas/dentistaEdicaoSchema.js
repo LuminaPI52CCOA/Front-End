@@ -1,20 +1,5 @@
 import { z } from 'zod';
 
-const especialidades = [
-  'Endodontia',
-  'Periodontia',
-  'Limpeza',
-  'Odontopediatria',
-  'Ortodontia',
-  'Implantodontia',
-  'Cirurgia',
-  'Prótese',
-  'Dentística',
-  'Radiologia',
-];
-
-const statusOptions = ['Ativo', 'Inativo'];
-
 export const dentistaEdicaoSchema = z.object({
   nomeCompleto: z
     .string()
@@ -23,15 +8,15 @@ export const dentistaEdicaoSchema = z.object({
     .min(3, 'Nome completo deve ter pelo menos 3 caracteres'),
   email: z
     .string()
+    .trim()
     .min(1, 'E-mail é obrigatório')
-    .refine((val) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val.trim()), 'Formato de e-mail inválido'),
-  telefone: z
+    .refine(
+      (val) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val.trim()),
+      'Formato de e-mail inválido',
+    ),
+  cro: z
     .string()
-    .min(1, 'Telefone é obrigatório')
-    .refine((val) => val.replace(/\D/g, '').length >= 10, 'Telefone incompleto (10 ou 11 dígitos)'),
-  especialidades: z.array(z.string()).min(1, 'Selecione ao menos uma especialidade'),
-  status: z.string().min(1, 'Selecione o status'),
+    .trim()
+    .min(4, 'CRO é obrigatório para dentistas')
+    .refine((val) => !/^n\/?a$/i.test(val.trim()), 'Informe um CRO válido'),
 });
-
-export const ESPECIALIDADES = especialidades.map((e) => ({ value: e, label: e }));
-export const STATUS_OPTIONS = statusOptions.map((s) => ({ value: s, label: s }));
