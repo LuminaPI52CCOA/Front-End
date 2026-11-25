@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X, Download, Trash2, ZoomIn, ZoomOut, FileText, Calendar, User, Tag } from 'lucide-react';
+import { abrirUrlExternaSegura, isSafeHttpUrl } from '../../utils/urlSegura';
 import styles from './MediaLightboxModal.module.css';
 
 function formatarTamanho(bytes) {
@@ -31,17 +32,28 @@ export function MediaLightboxModal({ midia, onClose, onDelete }) {
   const [confirmandoExclusao, setConfirmandoExclusao] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
 
+  useEffect(() => {
+    const aoTeclar = (evento) => {
+      if (evento.key === 'Escape' && !excluindo) onClose();
+    };
+    window.addEventListener('keydown', aoTeclar);
+    return () => window.removeEventListener('keydown', aoTeclar);
+  }, [onClose, excluindo]);
+
   if (!midia) return null;
 
-  const isImage = midia.mimeType?.startsWith('image/') ||
-    ['jpg', 'jpeg', 'png', 'webp'].includes(midia.extensao?.toLowerCase());
+  const urlValida = isSafeHttpUrl(midia.urlVisualizacao);
+  const isImage =
+    urlValida &&
+    (midia.mimeType?.startsWith('image/') ||
+      ['jpg', 'jpeg', 'png', 'webp'].includes(midia.extensao?.toLowerCase()));
 
   const handleZoomIn = () => setZoom((prev) => Math.min(prev + 0.25, 3));
   const handleZoomOut = () => setZoom((prev) => Math.max(prev - 0.25, 0.5));
 
   const handleDownload = () => {
-    if (midia.urlVisualizacao) {
-      window.open(midia.urlVisualizacao, '_blank');
+    if (urlValida) {
+      abrirUrlExternaSegura(midia.urlVisualizacao);
     }
   };
 
@@ -124,6 +136,7 @@ export function MediaLightboxModal({ midia, onClose, onDelete }) {
               type="button"
               className={styles.iconButton}
               onClick={handleDownload}
+              disabled={!urlValida}
               title="Baixar arquivo / Abrir original"
               aria-label="Download"
             >
@@ -164,11 +177,14 @@ export function MediaLightboxModal({ midia, onClose, onDelete }) {
             <div className={styles.documentPreview}>
               <FileText className={styles.documentIcon} />
               <div className={styles.documentName}>{midia.nomeOriginal}</div>
-              <div className={styles.documentSize}>{formatarTamanho(midia.tamanhoBytes)} ({midia.extensao?.toUpperCase()})</div>
+              <div className={styles.documentSize}>
+                {formatarTamanho(midia.tamanhoBytes)} ({midia.extensao?.toUpperCase()})
+              </div>
               <button
                 type="button"
                 className={styles.btnCancel}
                 onClick={handleDownload}
+                disabled={!urlValida}
                 style={{ marginTop: '1rem' }}
               >
                 Abrir Documento Completo
@@ -197,11 +213,7 @@ export function MediaLightboxModal({ midia, onClose, onDelete }) {
             )}
           </div>
 
-          {midia.legenda && (
-            <div className={styles.caption}>
-              "{midia.legenda}"
-            </div>
-          )}
+          {midia.legenda && <div className={styles.caption}>&quot;{midia.legenda}&quot;</div>}
         </footer>
       </div>
     </div>

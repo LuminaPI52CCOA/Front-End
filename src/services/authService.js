@@ -1,4 +1,5 @@
 import { API_BASE_URL, API_ENDPOINTS } from '../api/config';
+import { invalidarCache } from '../utils/cacheMemoria';
 
 const TOKEN_KEYS = ['token', 'jwt', 'accessToken'];
 const TOKEN_FIELDS = ['token', 'accessToken', 'access_token', 'jwt', 'jwtToken', 'tokenDeAcesso', 'idToken'];
@@ -49,45 +50,71 @@ function extrairToken(data, response) {
   return buscarTokenNoObjeto(data);
 }
 
+function sanitizarUsuarioSessao(data) {
+  if (!data || typeof data !== 'object') return null;
+
+  const base = data.usuario && typeof data.usuario === 'object' ? data.usuario : data;
+  const sessaoLimpa = {
+    userId: data.userId ?? base.userId ?? base.idUsuario ?? data.idUsuario ?? base.id ?? data.id ?? null,
+    idUsuario: base.idUsuario ?? data.idUsuario ?? data.userId ?? base.id ?? null,
+    nome: base.nome ?? data.nome ?? '',
+    email: base.email ?? data.email ?? '',
+    perfil: data.perfil ?? data.role ?? base.perfil ?? base.role ?? '',
+    fkPerfil: data.fkPerfil ?? base.fkPerfil ?? null,
+    cro: base.cro ?? data.cro ?? '',
+    especialidade: base.especialidade ?? data.especialidade ?? undefined,
+    ativo: base.ativo ?? data.ativo ?? true,
+    primeiroAcesso: Boolean(data.primeiroAcesso ?? base.primeiroAcesso),
+  };
+
+  return Object.fromEntries(
+    Object.entries(sessaoLimpa).filter(([, valor]) => valor !== undefined),
+  );
+}
+
 export const authService = {
   async login(email, senha) {
-    try {
-      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.LOGIN}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({ email, senha }),
-      });
+    const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.LOGIN}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      credentials: 'include',
+      body: JSON.stringify({ email: String(email || '').trim(), senha }),
+    });
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.mensagem || errorData.message || errorData.erro || 'Erro ao fazer login');
-      }
-
-      const data = await response.json();
-      const token = extrairToken(data, response);
-
-      TOKEN_KEYS.forEach((chave) => localStorage.removeItem(chave));
-      if (token) {
-        localStorage.setItem('token', token);
-      }
-      if (data) {
-        localStorage.setItem('user', JSON.stringify(data));
-      }
-
-      return data;
-    } catch (error) {
-      console.error('Erro no login:', error);
-      throw error;
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(
+        errorData.mensagem ||
+          errorData.message ||
+          errorData.erro ||
+          'Erro ao fazer login. Verifique suas credenciais.',
+      );
     }
+
+    const data = await response.json();
+    const token = extrairToken(data, response);
+    const sessao = sanitizarUsuarioSessao(data);
+
+    invalidarCache();
+    TOKEN_KEYS.forEach((chave) => localStorage.removeItem(chave));
+    if (token) {
+      localStorage.setItem('token', token);
+    }
+    if (sessao) {
+      localStorage.setItem('user', JSON.stringify(sessao));
+    }
+
+    return sessao ?? data;
   },
 
   async logout() {
     try {
-      await fetch(`${API_BASE_URL}/usuarios/logout`, {
+      await fetch(`${API_BASE_URL}${API_ENDPOINTS.LOGOUT}`, {
         method: 'POST',
+        headers: this.getAuthHeaders(),
         credentials: 'include',
       }).catch(() => {});
     } finally {
@@ -102,10 +129,15 @@ export const authService = {
   clearSession() {
     this.clearToken();
     localStorage.removeItem('user');
+    invalidarCache();
   },
 
   getToken() {
-    return localStorage.getItem('token') || localStorage.getItem('jwt') || localStorage.getItem('accessToken');
+    return (
+      localStorage.getItem('token') ||
+      localStorage.getItem('jwt') ||
+      localStorage.getItem('accessToken')
+    );
   },
 
   getAuthHeaders() {

@@ -5,6 +5,7 @@ import {
   processarNotificacoesD1,
 } from '../../../services/notificacaoService';
 import { hojeISO, adicionarDias, deISO } from '../../../utils/datas';
+import { abrirUrlExternaSegura, isSafeWhatsAppUrl } from '../../../utils/urlSegura';
 import styles from './styles.module.css';
 
 function IconeWhatsApp() {
@@ -103,9 +104,9 @@ export function PainelMensagensWhatsapp() {
   };
 
   const handleDispararWhatsApp = async (notificacao) => {
-    if (!notificacao.linkWhatsApp) return;
+    if (!isSafeWhatsAppUrl(notificacao.linkWhatsApp)) return;
 
-    window.open(notificacao.linkWhatsApp, '_blank', 'noopener,noreferrer');
+    abrirUrlExternaSegura(notificacao.linkWhatsApp);
 
     try {
       await marcarComoDisparado(notificacao.idNotificacao);
