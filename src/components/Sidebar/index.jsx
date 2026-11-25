@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Calendar,
   User,
+  Users,
   BriefcaseMedical,
   LayoutGrid,
   LogOut,
@@ -10,6 +11,8 @@ import {
   ChevronRight,
   X,
 } from 'lucide-react';
+import { authService } from '../../services/authService';
+import { podeGerenciarUsuarios } from '../../utils/sessao';
 import logoImg from '../../assets/logo.png';
 import styles from './styles.module.css';
 
@@ -33,6 +36,13 @@ const menuItems = [
     matches: (pathname) => pathname.startsWith('/dentistas'),
   },
   {
+    path: '/equipe',
+    label: 'Equipe',
+    icon: Users,
+    restritoGestao: true,
+    matches: (pathname) => pathname.startsWith('/equipe'),
+  },
+  {
     path: '/dashboard',
     label: 'Dashboard',
     icon: LayoutGrid,
@@ -43,6 +53,7 @@ const menuItems = [
 export function Sidebar({ isCollapsed = false, onToggle, mobileOpen = false, onMobileClose }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const exibeGestaoEquipe = podeGerenciarUsuarios();
 
   useEffect(() => {
     if (!mobileOpen) return undefined;
@@ -59,12 +70,17 @@ export function Sidebar({ isCollapsed = false, onToggle, mobileOpen = false, onM
     };
   }, [mobileOpen, onMobileClose]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     onMobileClose?.();
-    navigate('/login');
+    await authService.logout();
+    navigate('/login', { replace: true });
   };
 
   const fecharDrawer = () => onMobileClose?.();
+
+  const itensVisiveis = menuItems.filter(
+    (item) => !item.restritoGestao || exibeGestaoEquipe,
+  );
 
   return (
     <>
@@ -81,7 +97,12 @@ export function Sidebar({ isCollapsed = false, onToggle, mobileOpen = false, onM
       >
         <div className={styles.brandContainer}>
           <Link to="/agenda" className={styles.brand} title="Lumina Odontologia">
-            <img src={logoImg} alt="Lumina Odontologia" className={styles.logo} />
+            <img
+              src={logoImg}
+              alt="Lumina Odontologia"
+              className={styles.logo}
+              decoding="async"
+            />
             {!isCollapsed && (
               <>
                 <span className={styles.brandName}>LUMINA</span>
@@ -113,7 +134,7 @@ export function Sidebar({ isCollapsed = false, onToggle, mobileOpen = false, onM
         </div>
 
         <nav className={styles.navSection}>
-          {menuItems.map((item) => {
+          {itensVisiveis.map((item) => {
             const Icon = item.icon;
             const isActive = item.matches(location.pathname);
 
