@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { useForm, FormProvider } from 'react-hook-form';
+import { useState } from 'react';
+import { useForm, FormProvider, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, ArrowLeft, Loader2 } from 'lucide-react';
 import { patientSchema, STEP_FIELDS, isMinor } from './patientSchema';
@@ -44,25 +44,19 @@ export const PatientRegistration = ({ onSuccess }) => {
     },
   });
 
-  const { trigger, handleSubmit, watch, clearErrors } = methods;
+  const { control, trigger, handleSubmit, clearErrors } = methods;
 
-  const dataNascimento = watch('dataNascimento');
+  const dataNascimento = useWatch({ control, name: 'dataNascimento' });
   const minor = isMinor(dataNascimento);
   const lastStepIndex = minor ? 2 : 1;
-
-  // Ajusta a etapa se o usuário estava na etapa 2 e a data mudar para maior de idade
-  useEffect(() => {
-    if (!minor && currentStep > 1) {
-      setCurrentStep(1);
-    }
-  }, [minor, currentStep]);
+  const activeStep = Math.min(currentStep, lastStepIndex);
 
   const handleNextStep = async () => {
     // Valida apenas os campos da etapa atual antes de avançar
-    const isCurrentStepValid = await trigger(STEP_FIELDS[currentStep]);
+    const isCurrentStepValid = await trigger(STEP_FIELDS[activeStep]);
     if (isCurrentStepValid) {
-      const nextStep = Math.min(currentStep + 1, lastStepIndex);
-      if (nextStep !== currentStep && STEP_FIELDS[nextStep]) {
+      const nextStep = Math.min(activeStep + 1, lastStepIndex);
+      if (nextStep !== activeStep && STEP_FIELDS[nextStep]) {
         clearErrors(STEP_FIELDS[nextStep]);
       }
       setCurrentStep(nextStep);
@@ -70,7 +64,7 @@ export const PatientRegistration = ({ onSuccess }) => {
   };
 
   const handlePrevStep = () => {
-    const prevStep = Math.max(currentStep - 1, 0);
+    const prevStep = Math.max(activeStep - 1, 0);
     if (STEP_FIELDS[prevStep]) {
       clearErrors(STEP_FIELDS[prevStep]);
     }
@@ -80,15 +74,15 @@ export const PatientRegistration = ({ onSuccess }) => {
   const handleStepClick = async (targetStep) => {
     if (targetStep > lastStepIndex) return;
 
-    if (targetStep < currentStep) {
+    if (targetStep < activeStep) {
       // Sempre permite voltar para etapas anteriores já visualizadas
       if (STEP_FIELDS[targetStep]) {
         clearErrors(STEP_FIELDS[targetStep]);
       }
       setCurrentStep(targetStep);
-    } else if (targetStep > currentStep) {
+    } else if (targetStep > activeStep) {
       // Para avançar clicando no stepper, valida sequencialmente as etapas intermediárias
-      for (let s = currentStep; s < targetStep; s++) {
+      for (let s = activeStep; s < targetStep; s++) {
         const isStepValid = await trigger(STEP_FIELDS[s]);
         if (!isStepValid) {
           setCurrentStep(s);
@@ -121,7 +115,6 @@ export const PatientRegistration = ({ onSuccess }) => {
       delete finalData.grauParentesco;
     }
 
-    console.log('JSON final e validado do cadastro de paciente:', finalData);
     setIsSubmitting(true);
     setApiError(null);
 
@@ -143,14 +136,14 @@ export const PatientRegistration = ({ onSuccess }) => {
     }
   };
 
-  const isFinalStep = currentStep === lastStepIndex;
+  const isFinalStep = activeStep === lastStepIndex;
 
   return (
     <div className={styles.pageContainer}>
       <div className={styles.contentWrapper}>
         {/* Menu de etapas (Stepper) */}
         <Stepper
-          currentStep={currentStep}
+          currentStep={activeStep}
           onStepClick={handleStepClick}
           isMinor={minor}
         />
@@ -158,28 +151,29 @@ export const PatientRegistration = ({ onSuccess }) => {
         {/* Container principal do formulário */}
         <div className={styles.formCard}>
           {submittedData && !apiError && (
-            <div className={styles.successBanner}>
-              ✓ Paciente cadastrado com sucesso no servidor (localhost:8080/clientes)!
+            <div className={styles.successBanner} role="status">
+              ✓ Paciente cadastrado com sucesso!
             </div>
           )}
 
           {submittedData && apiError && (
             <div
               className={styles.successBanner}
+              role="alert"
               style={{ backgroundColor: '#FEF3C7', borderColor: '#FDE68A', color: '#92400E' }}
             >
-              ✓ Dados validados com sucesso (veja o console). Resposta do backend: {apiError}
+              Não foi possível concluir o cadastro: {apiError}
             </div>
           )}
 
           <FormProvider {...methods}>
             <form onSubmit={handleFormSubmit} noValidate>
-              {currentStep === 0 && <PersonalDataForm />}
-              {currentStep === 1 && <AddressContactForm />}
-              {currentStep === 2 && minor && <LegalGuardianForm />}
+              {activeStep === 0 && <PersonalDataForm />}
+              {activeStep === 1 && <AddressContactForm />}
+              {activeStep === 2 && minor && <LegalGuardianForm />}
 
               <div className={styles.footerDivider}>
-                {currentStep > 0 && (
+                {activeStep > 0 && (
                   <button
                     type="button"
                     className={styles.backButton}

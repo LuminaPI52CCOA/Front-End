@@ -1,7 +1,7 @@
-import { API_BASE_URL, API_ENDPOINTS } from '../api/config';
-import { authService } from './authService';
-import { apiGet, apiPut } from './apiClient';
+import { API_ENDPOINTS } from '../api/config';
+import { apiGet, apiPost, apiPut } from './apiClient';
 import { calcularIdade } from '../utils/datas';
+import { obterComCache } from '../utils/cacheMemoria';
 
 export const DEFAULT_ESTADO_CIVIL_OPTIONS = [
   { value: 1, label: 'Solteiro(a)' },
@@ -34,38 +34,25 @@ const mapSexo = (sexo) => {
   return 'O';
 };
 
-/**
- * Busca a lista de opções de estado civil do backend (/clientes/estado-civil).
- * Retorna array no formato: [{ value: 1, label: 'Solteiro(a)' }, ...]
- */
 export async function getEstadosCivis() {
   try {
-    const headers = authService.getAuthHeaders();
-    const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.ESTADO_CIVIL}`, {
-      method: 'GET',
-      headers,
-      credentials: 'include',
-    });
-
-    if (response.ok) {
-      const data = await response.json().catch(() => null);
-      if (Array.isArray(data) && data.length > 0) {
-        return data.map((item) => ({
-          value: item.idEstadoCivil,
-          label: item.descricao,
-        }));
-      }
+    const data = await obterComCache(
+      'estados-civis',
+      () => apiGet(API_ENDPOINTS.ESTADO_CIVIL),
+      300_000,
+    );
+    if (Array.isArray(data) && data.length > 0) {
+      return data.map((item) => ({
+        value: item.idEstadoCivil,
+        label: item.descricao,
+      }));
     }
     return DEFAULT_ESTADO_CIVIL_OPTIONS;
-  } catch (error) {
-    console.error('Erro ao buscar estados civis no backend:', error);
+  } catch {
     return DEFAULT_ESTADO_CIVIL_OPTIONS;
   }
 }
 
-/**
- * Formata os dados do formulário do frontend para a estrutura ClienteRequest esperada pelo backend.
- */
 export function formatPatientPayload(patientData) {
   const cleanCpf = (patientData.cpf || '').replace(/\D/g, '');
   const cleanCep = (patientData.cep || '').replace(/\D/g, '');
@@ -104,49 +91,23 @@ export function formatPatientPayload(patientData) {
       cpf: cleanCpfResp || patientData.cpfResponsavel || '',
       rg: patientData.rgResponsavel || '',
     };
-    payload.grauParentescoResponsavel = patientData.grauParentesco || patientData.grauParentescoResponsavel || 'Pai / Mãe';
+    payload.grauParentescoResponsavel =
+      patientData.grauParentesco || patientData.grauParentescoResponsavel || 'Pai / Mãe';
   }
 
   return payload;
 }
 
-/**
- * Cadastra um novo paciente/cliente no backend.
- * Endpoint: POST http://localhost:8080/clientes
- * 
- * @param {Object} patientData - Dados validados do paciente
- * @returns {Promise<{ success: boolean, data?: any, error?: string }>}
- */
 export async function createPatient(patientData) {
   try {
-    const headers = authService.getAuthHeaders();
     const payload = formatPatientPayload(patientData);
-
-    const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.CLIENTES}`, {
-      method: 'POST',
-      headers,
-      credentials: 'include',
-      body: JSON.stringify(payload),
-    });
-
-    if (response.ok) {
-      const data = await response.json().catch(() => null);
-      return { success: true, data };
-    }
-
-    if (response.status === 401) {
-      return { 
-        success: false, 
-        error: 'Sessão expirada ou não autorizada (401). Faça login novamente para continuar.' 
-      };
-    }
-
-    const errorBody = await response.json().catch(() => null);
-    const errorMessage = errorBody?.message || errorBody?.error || `Erro ${response.status} ao cadastrar paciente`;
-    return { success: false, error: errorMessage };
+    const data = await apiPost(API_ENDPOINTS.CLIENTES, payload);
+    return { success: true, data };
   } catch (error) {
-    console.error('Erro de conexão ao cadastrar paciente no backend:', error);
-    return { success: false, error: 'Não foi possível conectar ao servidor backend (localhost:8080).' };
+    return {
+      success: false,
+      error: error?.message || 'Não foi possível concluir o cadastro do paciente.',
+    };
   }
 }
 
@@ -166,6 +127,7 @@ export async function listPatientsPaginated({
   size = 6,
   sort = 'nome,asc',
   nome = '',
+  signal,
 } = {}) {
   const params = new URLSearchParams();
   params.set('page', String(page));
@@ -173,7 +135,7 @@ export async function listPatientsPaginated({
   if (sort) params.set('sort', sort);
   if (nome && nome.trim()) params.set('nome', nome.trim());
 
-  const resposta = await apiGet(`${API_ENDPOINTS.CLIENTES}?${params.toString()}`);
+  const resposta = await apiGet(`${API_ENDPOINTS.CLIENTES}?${params.toString()}`, { signal });
 
   const listaBruta = Array.isArray(resposta)
     ? resposta
@@ -189,7 +151,9 @@ export async function listPatientsPaginated({
   const totalElements = isPageObject ? (resposta.totalElements ?? content.length) : content.length;
   const totalPages = isPageObject
     ? (resposta.totalPages ?? (totalElements > 0 ? Math.ceil(totalElements / pageSize) : 0))
-    : (content.length > 0 ? 1 : 0);
+    : content.length > 0
+      ? 1
+      : 0;
   const offset = isPageObject
     ? (resposta.pageable?.offset ?? pageNumber * pageSize)
     : pageNumber * pageSize;
@@ -236,8 +200,8 @@ export function formatPatientPayloadForUpdate(patientData) {
   };
 }
 
-export async function getPatient(id) {
-  const cliente = await apiGet(`/clientes/${id}`);
+export async function getPatient(id, { signal } = {}) {
+  const cliente = await apiGet(API_ENDPOINTS.CLIENTE_POR_ID(id), { signal });
 
   return {
     id: cliente.idCliente,
@@ -268,10 +232,10 @@ export async function getPatient(id) {
 }
 
 export async function getConveniosDoPaciente(id) {
-  return apiGet(`/clientes/${id}/convenios`).catch(() => []);
+  return apiGet(API_ENDPOINTS.CLIENTE_CONVENIOS(id)).catch(() => []);
 }
 
 export async function updatePatient(id, patientData) {
   const payload = formatPatientPayloadForUpdate(patientData);
-  return apiPut(`/clientes/${id}`, payload);
+  return apiPut(API_ENDPOINTS.CLIENTE_POR_ID(id), payload);
 }

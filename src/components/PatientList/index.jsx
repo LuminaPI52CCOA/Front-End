@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Phone, CalendarDays, CreditCard } from 'lucide-react';
 import { usePatients } from '../../hooks/usePatients';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import {
   obterProximaConsulta,
   formatarDataBR,
@@ -38,6 +39,7 @@ const OPCOES_TAMANHO_PAGINA = [6, 9, 12];
 export function PatientList() {
   const navigate = useNavigate();
   const [busca, setBusca] = useState('');
+  const buscaDebounced = useDebouncedValue(busca, 300);
   const [filtros, setFiltros] = useState(FILTROS_INICIAIS);
   const [paginaAtual, setPaginaAtual] = useState(0);
   const [itensPorPagina, setItensPorPagina] = useState(6);
@@ -48,7 +50,7 @@ export function PatientList() {
     page: paginaAtual,
     size: itensPorPagina,
     sort: ordenacaoBackend,
-    nome: busca,
+    nome: buscaDebounced,
   });
 
   useEffect(() => {
