@@ -1,4 +1,4 @@
-FROM nginx:alpine
+FROM nginx:1.27-alpine
 
 # Copia o build gerado pelo GitHub Actions
 COPY dist /usr/share/nginx/html
