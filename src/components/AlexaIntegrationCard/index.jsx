@@ -35,33 +35,35 @@ export function AlexaIntegrationCard({ dentist }) {
   const [modalDesconectarAberto, setModalDesconectarAberto] = useState(false);
   const [desconectando, setDesconectando] = useState(false);
 
+  const dentistId = dentist?.id;
+  const dentistNome = dentist?.nome;
+
   useEffect(() => {
     let ativo = true;
 
     const carregar = async () => {
       try {
-        const dados = await alexaService.obterStatus(dentist?.id);
+        const dados = await alexaService.obterStatus(dentistId);
         if (ativo) {
           setStatus(dados);
           setCarregando(false);
         }
-      } catch (err) {
-        console.warn('Não foi possível obter status da Alexa:', err);
+      } catch {
         if (ativo) {
-          setStatus({ conectado: false, dentistaNome: dentist?.nome });
+          setStatus({ conectado: false, dentistaNome: dentistNome });
           setCarregando(false);
         }
       }
     };
 
-    if (dentist?.id) {
+    if (dentistId) {
       carregar();
     }
 
     return () => {
       ativo = false;
     };
-  }, [dentist]);
+  }, [dentistId, dentistNome]);
 
   const handleDesconectar = async () => {
     setDesconectando(true);

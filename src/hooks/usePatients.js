@@ -18,14 +18,17 @@ export function usePatients({
   sort = 'nome,asc',
   nome = '',
 } = {}) {
-  const carregar = useCallback(async () => {
-    const resultado = await listPatientsPaginated({ page, size, sort, nome });
-    return {
-      pacientes: resultado.content,
-      pageInfo: resultado.pageInfo,
-      consultas: [],
-    };
-  }, [page, size, sort, nome]);
+  const carregar = useCallback(
+    async ({ signal } = {}) => {
+      const resultado = await listPatientsPaginated({ page, size, sort, nome, signal });
+      return {
+        pacientes: resultado.content,
+        pageInfo: resultado.pageInfo,
+        consultas: [],
+      };
+    },
+    [page, size, sort, nome],
+  );
 
   const { data, ...resto } = useRemoteData(carregar);
   return {

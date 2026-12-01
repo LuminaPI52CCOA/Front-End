@@ -1,18 +1,16 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import DoctorList from '../../components/DoctorList';
 import { DentistaPerfilMobile } from '../../components/DentistaPerfilMobile';
 import { DoctorProfileOverview } from '../../components/DoctorProfileOverview';
-import { ModalEditarDentista } from '../../components/ModalEditarDentista';
 import { useConsultas } from '../../context/ConsultasContexto';
 import { useDoctor } from '../../hooks/useDoctor';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
-import { updateDoctor } from '../../services/doctorService';
 import { hojeISO } from '../../utils/datas';
 import { getDentistaLogado } from '../../utils/sessao';
 
 const DENTISTA_FALLBACK = {
-  nome: 'Dr. Fernando Henrique Costa',
-  cro: 'CRO-SP 123456',
+  nome: 'Dentista',
+  cro: '',
   especialidade: 'Clínica Geral',
 };
 
@@ -23,10 +21,9 @@ export function DentistasPage() {
   const dentistaId = dentistaSessao?.id ?? null;
 
   const { dentist: dentistaApi, reload } = useDoctor(
-    isMobile && perfilDentista ? dentistaId : null,
+    perfilDentista ? dentistaId : null,
   );
   const { consultas } = useConsultas();
-  const [editando, setEditando] = useState(false);
 
   const dentista = useMemo(() => {
     const base = dentistaApi || dentistaSessao || DENTISTA_FALLBACK;
@@ -61,54 +58,20 @@ export function DentistasPage() {
     };
   }, [consultas, dentistaApi, dentistaSessao]);
 
-  const salvarEdicao = async (dados) => {
-    try {
-      if (dentista.id) {
-        await updateDoctor(dentista.id, dados);
-        reload();
-      }
-    } catch (error) {
-      console.error('Erro ao salvar dentista:', error);
-      alert(error.message || 'Erro ao atualizar dados do dentista');
-    } finally {
-      setEditando(false);
-    }
-  };
-
   if (!perfilDentista) {
     return <DoctorList />;
   }
 
   if (isMobile) {
     return (
-      <>
-        <DentistaPerfilMobile
-          dentista={dentista}
-          mostrarVoltar={false}
-        />
-        {editando && (
-          <ModalEditarDentista
-            dentist={dentista}
-            onCancelar={() => setEditando(false)}
-            onSalvar={salvarEdicao}
-          />
-        )}
-      </>
+      <DentistaPerfilMobile
+        dentista={dentista}
+        mostrarVoltar={false}
+      />
     );
   }
 
-  return (
-    <>
-      <DoctorProfileOverview dentist={dentista} />
-      {editando && (
-        <ModalEditarDentista
-          dentist={dentista}
-          onCancelar={() => setEditando(false)}
-          onSalvar={salvarEdicao}
-        />
-      )}
-    </>
-  );
+  return <DoctorProfileOverview dentist={dentista} onReload={reload} />;
 }
 
 export default DentistasPage;

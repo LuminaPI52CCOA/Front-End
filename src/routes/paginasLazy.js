@@ -2,7 +2,7 @@ import { lazy } from 'react';
 
 const carregadores = {
   login: () => import('../pages/Login/Login'),
-  cadastro: () => import('../pages/Cadastro'),
+  redefinirSenha: () => import('../pages/RedefinirSenha'),
   confirmarConsulta: () => import('../pages/ConfirmarConsulta'),
   agenda: () => import('../pages/Agenda'),
   novoAgendamento: () => import('../pages/NovoAgendamento'),
@@ -11,11 +11,12 @@ const carregadores = {
   perfilPaciente: () => import('../components/PatientProfileOverview'),
   dentistas: () => import('../pages/Dentistas'),
   perfilDentista: () => import('../components/DoctorProfileOverview'),
+  equipe: () => import('../pages/Equipe'),
   dashboard: () => import('../pages/Dashboard/Dashboard'),
 };
 
 export const LoginPage = lazy(carregadores.login);
-export const CadastroPage = lazy(carregadores.cadastro);
+export const RedefinirSenhaPage = lazy(carregadores.redefinirSenha);
 export const ConfirmarConsultaPage = lazy(carregadores.confirmarConsulta);
 export const AgendaPage = lazy(carregadores.agenda);
 export const NovoAgendamentoPage = lazy(carregadores.novoAgendamento);
@@ -24,6 +25,7 @@ export const PatientRegistrationPage = lazy(carregadores.novoPaciente);
 export const PatientProfileOverview = lazy(carregadores.perfilPaciente);
 export const DentistasPage = lazy(carregadores.dentistas);
 export const DoctorProfileOverview = lazy(carregadores.perfilDentista);
+export const EquipePage = lazy(carregadores.equipe);
 export const LuminaDashboard = lazy(carregadores.dashboard);
 
 /**

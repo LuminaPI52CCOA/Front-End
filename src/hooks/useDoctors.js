@@ -1,6 +1,8 @@
 import { useCallback } from 'react';
 import { listDoctorsPaginated } from '../services/doctorService';
 import { listConsultas } from '../services/consultaService';
+import { hojeISO } from '../utils/datas';
+import { obterComCache } from '../utils/cacheMemoria';
 import { useRemoteData } from './useRemoteData';
 
 const PAGE_INFO_PADRAO = {
@@ -19,23 +21,34 @@ export function useDoctors({
   sort = 'nome,asc',
   nome = '',
 } = {}) {
-  const carregar = useCallback(async () => {
-    const [resultadoDentistas, consultas] = await Promise.all([
-      listDoctorsPaginated({ page, size, sort, nome }),
-      listConsultas(),
-    ]);
-    return {
-      dentistas: resultadoDentistas.content,
-      pageInfo: resultadoDentistas.pageInfo,
-      consultas,
-    };
-  }, [page, size, sort, nome]);
+  const carregarDentistas = useCallback(
+    ({ signal } = {}) => listDoctorsPaginated({ page, size, sort, nome, signal }),
+    [page, size, sort, nome],
+  );
 
-  const { data, ...resto } = useRemoteData(carregar);
+  const carregarConsultasFuturas = useCallback(
+    () =>
+      obterComCache(
+        `consultas-a-partir:${hojeISO()}`,
+        () => listConsultas({ dataInicio: hojeISO() }).catch(() => []),
+        30_000,
+      ),
+    [],
+  );
+
+  const { data: resultadoDentistas, ...resto } = useRemoteData(carregarDentistas);
+  const { data: consultas } = useRemoteData(carregarConsultasFuturas);
+
   return {
-    dentistas: data?.dentistas ?? [],
-    pageInfo: data?.pageInfo ?? { ...PAGE_INFO_PADRAO, page, size, offset: page * size },
-    consultas: data?.consultas ?? [],
+    dentistas: resultadoDentistas?.content ?? [],
+    pageInfo:
+      resultadoDentistas?.pageInfo ?? {
+        ...PAGE_INFO_PADRAO,
+        page,
+        size,
+        offset: page * size,
+      },
+    consultas: consultas ?? [],
     ...resto,
   };
 }

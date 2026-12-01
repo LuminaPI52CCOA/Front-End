@@ -1,0 +1,211 @@
+.container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  padding: 24px;
+  background-color: var(--cor-fundo);
+}
+
+.card {
+  width: 100%;
+  max-width: 460px;
+  padding: 36px 36px 28px;
+  background-color: var(--cor-card);
+  border-radius: var(--raio-container);
+  box-shadow: var(--sombra-container);
+  border-top: 4px solid var(--cor-borda);
+  display: flex;
+  flex-direction: column;
+}
+
+.logo {
+  width: 72px;
+  height: auto;
+  margin: 0 auto 14px;
+  display: block;
+}
+
+.badgeSeguranca {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  align-self: center;
+  padding: 5px 12px;
+  margin-bottom: 12px;
+  background-color: var(--cor-atencao-bg);
+  color: var(--cor-atencao);
+  border-radius: var(--raio-pill);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.titulo {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--cor-texto);
+  text-align: center;
+}
+
+.subtitulo {
+  margin: 8px 0 22px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--cor-texto-suave);
+  text-align: center;
+}
+
+.erroBanner {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: var(--raio-controle);
+  background-color: var(--cor-erro-bg);
+  border: 1px solid #fca5a5;
+  color: var(--cor-erro);
+  font-size: 13px;
+  text-align: center;
+}
+
+.blocoForca {
+  margin: -6px 0 16px;
+}
+
+.forcaCabecalho {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--cor-texto-suave);
+  margin-bottom: 6px;
+}
+
+.barraTrilha {
+  width: 100%;
+  height: 6px;
+  background-color: var(--cor-divisao);
+  border-radius: var(--raio-pill);
+  overflow: hidden;
+}
+
+.barraPreenchimento {
+  height: 100%;
+  border-radius: var(--raio-pill);
+  transition: width 0.25s ease, background-color 0.25s ease;
+}
+
+.barra_vazio {
+  background-color: transparent;
+}
+
+.barra_fraca {
+  background-color: var(--cor-erro);
+}
+
+.barra_media {
+  background-color: var(--cor-atencao);
+}
+
+.barra_forte,
+.barra_excelente {
+  background-color: var(--cor-sucesso);
+}
+
+.textoForca_vazio {
+  color: var(--cor-texto-fraco);
+}
+
+.textoForca_fraca {
+  color: var(--cor-erro);
+}
+
+.textoForca_media {
+  color: var(--cor-atencao);
+}
+
+.textoForca_forte,
+.textoForca_excelente {
+  color: var(--cor-sucesso);
+}
+
+.listaRegras {
+  list-style: none;
+  margin: 2px 0 20px;
+  padding: 12px 14px;
+  background-color: var(--cor-hover);
+  border: 1px solid var(--cor-borda-suave);
+  border-radius: var(--raio-controle);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.itemRegra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--cor-texto-suave);
+}
+
+.regraCumprida {
+  color: var(--cor-sucesso);
+  font-weight: 500;
+}
+
+.iconeOk {
+  flex-shrink: 0;
+  color: var(--cor-sucesso);
+}
+
+.iconePendente {
+  flex-shrink: 0;
+  color: var(--cor-texto-fraco);
+}
+
+.botaoSalvar {
+  margin-bottom: 14px;
+}
+
+.botaoSair {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  align-self: center;
+  background: none;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--cor-texto-suave);
+  cursor: pointer;
+  transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+.botaoSair:hover {
+  color: var(--cor-erro);
+  background-color: var(--cor-hover);
+}
+
+.botaoSair:focus-visible {
+  outline: none;
+  box-shadow: var(--foco);
+}
+
+@media (max-width: 480px) {
+  .container {
+    padding: 16px;
+  }
+
+  .card {
+    padding: 24px 20px;
+  }
+
+  .titulo {
+    font-size: 19px;
+  }
+}

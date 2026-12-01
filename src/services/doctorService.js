@@ -1,16 +1,19 @@
 import { API_ENDPOINTS } from '../api/config';
-import { apiGet, apiPost, apiPut, apiDelete } from './apiClient';
+import { apiGet, apiPatch, apiPut } from './apiClient';
+import { invalidarCache, obterComCache } from '../utils/cacheMemoria';
+import { userService, PERFIL_ID } from './userService';
 
-const PERFIL_DENTISTA = 2;
+const PERFIL_DENTISTA = PERFIL_ID.DENTISTA;
 
 const normalizarDentista = (usuario) => ({
-  id: usuario.idUsuario,
+  id: usuario.idUsuario ?? usuario.id,
   nome: usuario.nome,
   cro: usuario.cro ?? '',
   cpf: usuario.cpf ?? '',
   email: usuario.email ?? '',
-  especialidade: 'Clínica Geral',
-  status: usuario.ativo ? 'Ativo' : 'Inativo',
+  especialidade: usuario.especialidade ?? 'Clínica Geral',
+  status: usuario.ativo !== false ? 'Ativo' : 'Inativo',
+  primeiroAcesso: Boolean(usuario.primeiroAcesso),
   telefone: '',
   endereco: {
     cep: '',
@@ -27,6 +30,7 @@ export async function listDoctorsPaginated({
   size = 6,
   sort = 'nome,asc',
   nome = '',
+  signal,
 } = {}) {
   let resposta;
 
@@ -38,14 +42,12 @@ export async function listDoctorsPaginated({
     if (sort) params.set('sort', sort);
     if (nome && nome.trim()) params.set('nome', nome.trim());
 
-    resposta = await apiGet(`${API_ENDPOINTS.USUARIOS}?${params.toString()}`);
+    resposta = await apiGet(`${API_ENDPOINTS.USUARIOS}?${params.toString()}`, { signal });
   } catch (error) {
-    if (error?.status !== 403) {
+    if (error?.name === 'AbortError' || error?.status !== 403) {
       throw error;
     }
-    // Fallback: se 403 (perfil sem permissao ADMIN no back-end),
-    // obtem dentistas das consultas existentes (permitido para DENTISTA e RECEPCIONISTA)
-    const consultas = await apiGet(API_ENDPOINTS.CONSULTAS);
+    const consultas = await apiGet(API_ENDPOINTS.CONSULTAS, { signal });
     const dentistasMap = new Map();
     consultas.forEach(({ usuario }) => {
       if (usuario && usuario.idUsuario) {
@@ -63,14 +65,15 @@ export async function listDoctorsPaginated({
       : [];
 
   const dentistas = usuariosBrutos
-    .filter((usuario) => usuario.fkPerfil === PERFIL_DENTISTA)
+    .filter((usuario) => usuario.fkPerfil === PERFIL_DENTISTA || usuario.fkPerfil == null)
     .map(normalizarDentista);
 
   if (isPageObject) {
     const pageNumber = resposta.number ?? page;
     const pageSize = resposta.size ?? size;
     const totalElements = resposta.totalElements ?? dentistas.length;
-    const totalPages = resposta.totalPages ?? (totalElements > 0 ? Math.ceil(totalElements / pageSize) : 0);
+    const totalPages =
+      resposta.totalPages ?? (totalElements > 0 ? Math.ceil(totalElements / pageSize) : 0);
     const offset = resposta.pageable?.offset ?? pageNumber * pageSize;
 
     return {
@@ -111,14 +114,16 @@ export async function listDoctors() {
   return content;
 }
 
-export async function listDentistasOpcoes({ nome = '', size = 100 } = {}) {
+async function buscarDentistasOpcoesRemoto({ nome = '', size = 100, signal } = {}) {
   try {
     const params = new URLSearchParams();
     params.set('page', '0');
     params.set('size', String(size));
     if (nome && nome.trim()) params.set('nome', nome.trim());
 
-    const resposta = await apiGet(`${API_ENDPOINTS.DENTISTAS_OPCOES}?${params.toString()}`);
+    const resposta = await apiGet(`${API_ENDPOINTS.DENTISTAS_OPCOES}?${params.toString()}`, {
+      signal,
+    });
     const itens = Array.isArray(resposta)
       ? resposta
       : Array.isArray(resposta?.content)
@@ -133,23 +138,37 @@ export async function listDentistasOpcoes({ nome = '', size = 100 } = {}) {
       label: item.cro ? `${item.nome} (${item.cro})` : item.nome,
     }));
   } catch (error) {
-    if (error?.status !== 403) {
+    if (error?.name === 'AbortError' || error?.status !== 403) {
       throw error;
     }
     const dentistas = await listDoctors();
-    return dentistas.map((d) => ({
-      id: d.id,
-      nome: d.nome,
-      cro: d.cro ?? '',
-      value: String(d.id),
-      label: d.cro ? `${d.nome} (${d.cro})` : d.nome,
-    }));
+    return dentistas
+      .filter((d) => d.status === 'Ativo')
+      .map((d) => ({
+        id: d.id,
+        nome: d.nome,
+        cro: d.cro ?? '',
+        value: String(d.id),
+        label: d.cro ? `${d.nome} (${d.cro})` : d.nome,
+      }));
   }
 }
 
-export async function getDoctorById(id) {
+export async function listDentistasOpcoes({ nome = '', size = 100, signal } = {}) {
+  const termo = nome.trim();
+  if (!termo && size === 100) {
+    return obterComCache(
+      'dentistas-opcoes:padrao',
+      () => buscarDentistasOpcoesRemoto({ nome: '', size: 100 }),
+      60_000,
+    );
+  }
+  return buscarDentistasOpcoesRemoto({ nome: termo, size, signal });
+}
+
+export async function getDoctorById(id, { signal } = {}) {
   try {
-    const usuario = await apiGet(`${API_ENDPOINTS.USUARIOS}/${id}`);
+    const usuario = await apiGet(API_ENDPOINTS.USUARIO_POR_ID(id), { signal });
     if (!usuario) return null;
     return normalizarDentista(usuario);
   } catch (error) {
@@ -163,38 +182,38 @@ export async function getDoctorById(id) {
 }
 
 export async function updateDoctor(id, dados) {
-  const usuarioAtual = await apiGet(`${API_ENDPOINTS.USUARIOS}/${id}`).catch(() => null);
+  const usuarioAtual = await apiGet(API_ENDPOINTS.USUARIO_POR_ID(id)).catch(() => null);
 
   const payload = {
-    idUsuario: Number(id),
-    nome: dados.nome ?? usuarioAtual?.nome,
-    cpf: dados.cpf ?? usuarioAtual?.cpf ?? '00000000000',
-    email: dados.email ?? usuarioAtual?.email,
-    senha: dados.senha ?? usuarioAtual?.senha ?? '123456',
+    nome: String(dados.nome ?? usuarioAtual?.nome ?? '').trim(),
+    email: String(dados.email ?? usuarioAtual?.email ?? '').trim(),
     fkPerfil: usuarioAtual?.fkPerfil ?? PERFIL_DENTISTA,
-    cro: dados.cro ?? usuarioAtual?.cro ?? '',
-    ativo: dados.status !== undefined ? (dados.status === 'Ativo' || dados.status === true) : (usuarioAtual?.ativo ?? true),
+    cro: String(dados.cro ?? usuarioAtual?.cro ?? '').trim(),
   };
 
-  const response = await apiPut(`${API_ENDPOINTS.USUARIOS}/${id}`, payload);
+  const cpfExistente = String(dados.cpf ?? usuarioAtual?.cpf ?? '').replace(/\D/g, '');
+  if (cpfExistente) {
+    payload.cpf = cpfExistente;
+  }
+
+  const response = await apiPut(API_ENDPOINTS.USUARIO_POR_ID(id), payload);
+  invalidarCache('dentistas-opcoes');
   return normalizarDentista(response);
 }
 
 export async function deactivateDoctor(id) {
-  return apiDelete(`${API_ENDPOINTS.USUARIOS}/${id}`);
+  const resposta = await apiPatch(API_ENDPOINTS.USUARIO_DESATIVAR(id));
+  invalidarCache('dentistas-opcoes');
+  return resposta;
 }
 
 export async function createDoctor(dados) {
-  const payload = {
+  const criado = await userService.cadastrarUsuario({
     nome: dados.nome,
     cpf: dados.cpf,
     email: dados.email,
-    senha: dados.senha,
     cro: dados.cro,
     fkPerfil: PERFIL_DENTISTA,
-    ativo: true,
-  };
-
-  const response = await apiPost(API_ENDPOINTS.USUARIOS, payload);
-  return normalizarDentista(response);
+  });
+  return normalizarDentista(criado);
 }

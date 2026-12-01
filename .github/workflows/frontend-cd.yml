@@ -11,6 +11,9 @@ on:
         default: "us-east-1"
         type: string
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
     name: "Build Vite e Push no ECR"
@@ -28,6 +31,9 @@ jobs:
 
       - name: Instalar Dependencias
         run: npm ci
+
+      - name: Executar Linting (ESLint)
+        run: npm run lint
 
       - name: Build do Bundle React
         run: npm run build
