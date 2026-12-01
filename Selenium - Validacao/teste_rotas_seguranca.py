@@ -1,65 +1,70 @@
-# pip install selenium webdriver-manager
-
-from selenium import webdriver
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import TimeoutException
-from selenium.webdriver.chrome.service import Service
-from webdriver_manager.chrome import ChromeDriverManager
-from selenium.webdriver.chrome.options import Options as ChromeOptions
-from selenium.webdriver.common.by import By
-import traceback
 import json
-import os
 import sys
+import traceback
+from selenium.common.exceptions import TimeoutException
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.ui import WebDriverWait
 
-servico = Service(ChromeDriverManager().install())
+from webdriver_utils import (
+    BASE_URL,
+    criar_driver,
+    instalar_fallback_401,
+    salvar_screenshot_erro,
+)
 
-opcoes_adicionais = ChromeOptions()
-# opcoes_adicionais.add_argument('--headless=new')
-
-driver = webdriver.Chrome(service=servico, options=opcoes_adicionais)
-driver.set_window_size(1280, 900)
-
-url_base = "http://localhost:5173"
-espera = WebDriverWait(driver, 5)
-
-os.makedirs("./telas_erros", exist_ok=True)
+driver = criar_driver(1280, 900)
+espera = WebDriverWait(driver, 8)
 sucesso = False
 
 try:
     print("Iniciando testes de remoção do cadastro público, guards e primeiro acesso...")
 
     # 1. Rota /cadastro removida deve redirecionar para /login
-    driver.get(f"{url_base}/cadastro")
+    driver.get(f"{BASE_URL}/cadastro")
     espera.until(EC.url_contains("/login"))
     assert "/login" in driver.current_url, "Rota /cadastro deveria redirecionar para /login."
 
     # 2. Rotas protegidas sem sessão devem redirecionar para /login
-    for rota in ["/dashboard", "/equipe", "/redefinir-senha"]:
-        driver.get(f"{url_base}{rota}")
+    driver.execute_script("window.localStorage.clear();")
+    for rota in [
+        "/dashboard",
+        "/equipe",
+        "/agenda",
+        "/novo-agendamento",
+        "/pacientes",
+        "/dentistas",
+        "/redefinir-senha",
+    ]:
+        driver.get(f"{BASE_URL}{rota}")
         espera.until(EC.url_contains("/login"))
         assert "/login" in driver.current_url, f"Acesso anônimo a {rota} deveria ir para /login."
 
     # 3. Usuário autenticado com primeiroAcesso=true fica bloqueado em /redefinir-senha (RN11)
-    sessao_provisoria = json.dumps({
-        "userId": 99,
-        "nome": "Dra. Teste Primeiro Acesso",
-        "email": "teste@lumina.com",
-        "perfil": "DENTISTA",
-        "fkPerfil": 2,
-        "primeiroAcesso": True,
-    })
-    driver.execute_script(f"window.localStorage.setItem('user', '{sessao_provisoria}');")
+    sessao_provisoria = json.dumps(
+        {
+            "userId": 99,
+            "nome": "Dra. Teste Primeiro Acesso",
+            "email": "teste@lumina.com",
+            "perfil": "DENTISTA",
+            "fkPerfil": 2,
+            "primeiroAcesso": True,
+        }
+    )
+    driver.execute_script(
+        "window.localStorage.setItem('user', arguments[0]);", sessao_provisoria
+    )
 
-    driver.get(f"{url_base}/dashboard")
+    driver.get(f"{BASE_URL}/dashboard")
     espera.until(EC.url_contains("/redefinir-senha"))
     assert "/redefinir-senha" in driver.current_url, (
         "Usuário com primeiroAcesso=true deveria ser redirecionado para /redefinir-senha."
     )
 
     titulo = espera.until(
-        EC.visibility_of_element_located((By.XPATH, "//h1[contains(., 'Defina sua nova senha')]"))
+        EC.visibility_of_element_located(
+            (By.XPATH, "//h1[contains(., 'Defina sua nova senha')]")
+        )
     )
     assert titulo.is_displayed()
 
@@ -76,7 +81,36 @@ try:
 
     corpo = driver.find_element(By.TAG_NAME, "body").text
     assert "Mínimo de 8 caracteres" in corpo
+    assert "Pelo menos uma letra maiúscula" in corpo
+    assert "Pelo menos uma letra minúscula" in corpo
+    assert "Pelo menos um número" in corpo
+    assert "Pelo menos um caractere especial" in corpo
     assert "Diferente da senha provisória" in corpo
+    assert "Confirmação igual à nova senha" in corpo
+
+    # 5. Usuário DENTISTA sem primeiroAcesso não deve acessar /equipe (RequireManageUsers -> /dashboard)
+    instalar_fallback_401(driver)
+    driver.get(f"{BASE_URL}/login")
+    driver.execute_script("window.localStorage.clear();")
+    driver.get(f"{BASE_URL}/login")
+    sessao_dentista = json.dumps(
+        {
+            "userId": 100,
+            "nome": "Dr. Dentista Sem Gestao",
+            "email": "dentista@lumina.com",
+            "perfil": "DENTISTA",
+            "fkPerfil": 2,
+            "primeiroAcesso": False,
+        }
+    )
+    driver.execute_script(
+        "window.localStorage.setItem('user', arguments[0]);", sessao_dentista
+    )
+    driver.get(f"{BASE_URL}/equipe")
+    espera.until(EC.url_contains("/dashboard"))
+    assert "/dashboard" in driver.current_url, (
+        "Perfil DENTISTA deveria ser redirecionado de /equipe para /dashboard."
+    )
 
     driver.execute_script("window.localStorage.clear();")
     sucesso = True
@@ -86,8 +120,7 @@ except Exception as e:
     print(f"\r\n ❌ Ocorreu um erro nos testes de segurança de rotas: {e}")
     if isinstance(e, TimeoutException):
         traceback.print_exc()
-    driver.save_screenshot("./telas_erros/teste_rotas_seguranca.png")
-    print("📸 Captura de tela do erro salva em ./telas_erros/teste_rotas_seguranca.png")
+    salvar_screenshot_erro(driver, "teste_rotas_seguranca")
 
 finally:
     driver.quit()
