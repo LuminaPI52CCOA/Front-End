@@ -24,3 +24,8 @@ dist-ssr
 *.sw?
 
 AGENTS.md
+
+# Selenium / Python
+__pycache__/
+*.py[cod]
+Selenium - Validacao/telas_erros/
