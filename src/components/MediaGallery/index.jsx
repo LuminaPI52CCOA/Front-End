@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { Camera, Upload, Plus, ChevronDown, FileText, Filter, RotateCcw } from 'lucide-react';
-import { useDoctors } from '../../hooks/useDoctors';
+import { useDentistasOpcoes } from '../../hooks/useDentistasOpcoes';
 import { getTiposMidia, getMidias, excluirMidia } from '../../services/mediaService';
 import MediaUploadModal from './MediaUploadModal';
 import MediaLightboxModal from './MediaLightboxModal';
@@ -11,7 +11,7 @@ export function MediaGallery({ pacienteId: pacienteIdProp }) {
   const { id: pacienteIdRoute } = useParams();
   const clienteId = pacienteIdProp || pacienteIdRoute;
 
-  const { dentistas } = useDoctors();
+  const { dentistas } = useDentistasOpcoes();
   const [tiposMidia, setTiposMidia] = useState([]);
   const [midias, setMidias] = useState([]);
   const [loading, setLoading] = useState(true);

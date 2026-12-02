@@ -7,13 +7,14 @@ import {
   MoreVertical,
   Pencil,
   Phone,
-  Plus,
-  ShieldCheck,
+  Users,
 } from 'lucide-react';
 import { useDoctors } from '../../hooks/useDoctors';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { ESPECIALIDADES } from '../../data/agenda';
 import { deISO, hojeISO } from '../../utils/datas';
 import { formatarTelefone } from '../../utils/formatar';
+import { podeGerenciarUsuarios } from '../../utils/sessao';
 import {
   obterProximaConsulta,
   formatarDataBR,
@@ -22,8 +23,6 @@ import {
 import { Select } from '../Select';
 import { ListStatus } from '../ListStatus';
 import { Pagination } from '../Pagination';
-import { ModalNovoDentista } from '../ModalNovoDentista';
-import { createDoctor } from '../../services/doctorService';
 import styles from './styles.module.css';
 
 const FILTROS_INICIAIS = {
@@ -64,23 +63,20 @@ const OPCOES_TAMANHO_PAGINA = [4, 6, 9, 12];
 export function DoctorList() {
   const navigate = useNavigate();
   const [busca, setBusca] = useState('');
+  const buscaDebounced = useDebouncedValue(busca, 300);
   const [filtros, setFiltros] = useState(FILTROS_INICIAIS);
   const [menuAbertoId, setMenuAbertoId] = useState(null);
   const [paginaAtual, setPaginaAtual] = useState(0);
   const [itensPorPagina, setItensPorPagina] = useState(6);
-  const [modalNovoDentista, setModalNovoDentista] = useState(false);
-  const [salvandoDentista, setSalvandoDentista] = useState(false);
-  const [erroCadastro, setErroCadastro] = useState('');
-  const [erroCampos, setErroCampos] = useState(null);
-  const [dentistasCadastrados, setDentistasCadastrados] = useState([]);
 
   const ordenacaoBackend = filtros.ordenar === 'nome-desc' ? 'nome,desc' : 'nome,asc';
+  const gerenciaUsuarios = podeGerenciarUsuarios();
 
   const { dentistas, consultas, pageInfo, loading, error, reload } = useDoctors({
     page: paginaAtual,
     size: itensPorPagina,
     sort: ordenacaoBackend,
-    nome: busca,
+    nome: buscaDebounced,
   });
 
   useEffect(() => {
@@ -116,15 +112,11 @@ export function DoctorList() {
       if (dentista.especialidade) lista.add(dentista.especialidade);
     });
 
-    dentistasCadastrados.forEach((dentista) => {
-      if (dentista.especialidade) lista.add(dentista.especialidade);
-    });
-
     return [
       { value: '', label: 'Todas as especialidades' },
       ...Array.from(lista).map((esp) => ({ value: esp, label: esp })),
     ];
-  }, [dentistas, dentistasCadastrados]);
+  }, [dentistas]);
 
   const opcoesStatus = [
     { value: '', label: 'Todos os status' },
@@ -156,36 +148,6 @@ export function DoctorList() {
     setBusca('');
     setFiltros(FILTROS_INICIAIS);
     setPaginaAtual(0);
-  };
-
-  const salvarNovoDentista = async (dados) => {
-    setSalvandoDentista(true);
-    setErroCadastro('');
-    setErroCampos(null);
-
-    try {
-      const dentistaCriado = await createDoctor(dados);
-
-      setDentistasCadastrados((atuais) => [
-        {
-          ...dentistaCriado,
-          local: true,
-        },
-        ...atuais,
-      ]);
-      setModalNovoDentista(false);
-      setBusca('');
-      setFiltros(FILTROS_INICIAIS);
-      setPaginaAtual(0);
-      reload();
-    } catch (error) {
-      setErroCadastro(error.message || 'Erro ao cadastrar dentista. Tente novamente.');
-      if (error.campos) {
-        setErroCampos(error.campos);
-      }
-    } finally {
-      setSalvandoDentista(false);
-    }
   };
 
   const chipsMobile = [
@@ -220,15 +182,14 @@ export function DoctorList() {
   const dentistasFiltrados = useMemo(() => {
     const hoje = hojeISO();
     const termo = busca.trim().toLowerCase();
-    const base =
-      paginaAtual === 0
-        ? [...dentistasCadastrados, ...dentistas]
-        : dentistas;
 
-    const comProxima = base.map((dentista) => {
+    const comProxima = dentistas.map((dentista) => {
       const proxima = obterProximaConsulta(consultas, 'dentistaId', dentista.id);
       const totalHoje = consultas.filter(
-        (c) => c.data === hoje && c.dentistaId === dentista.id,
+        (c) =>
+          c.data === hoje &&
+          String(c.dentistaId) === String(dentista.id) &&
+          c.status !== 'Cancelado',
       ).length;
 
       return {
@@ -276,11 +237,9 @@ export function DoctorList() {
     }
 
     return filtrados.sort(ordenarPorProximaConsulta);
-  }, [busca, filtros, dentistas, consultas, dentistasCadastrados, paginaAtual]);
+  }, [busca, filtros, dentistas, consultas]);
 
-  const totalDentistas =
-    pageInfo.totalElements +
-    (paginaAtual === 0 ? dentistasCadastrados.length : 0);
+  const totalDentistas = pageInfo.totalElements;
 
   return (
     <div className={styles.page}>
@@ -317,14 +276,16 @@ export function DoctorList() {
             />
           </div>
 
-          <button
-            type="button"
-            className={styles.novoDentistaButton}
-            onClick={() => setModalNovoDentista(true)}
-          >
-            <Plus size={18} aria-hidden="true" />
-            Novo Dentista
-          </button>
+          {gerenciaUsuarios && (
+            <button
+              type="button"
+              className={styles.novoDentistaButton}
+              onClick={() => navigate('/equipe')}
+            >
+              <Users size={18} aria-hidden="true" />
+              Gerenciar Equipe
+            </button>
+          )}
         </header>
 
         <div className={styles.chips} role="group" aria-label="Filtros rápidos">
@@ -408,11 +369,8 @@ export function DoctorList() {
             return (
               <Fragment key={dentista.id}>
                 <Link
-                  to={dentista.local ? '#' : `/dentistas/${dentista.id}`}
+                  to={`/dentistas/${dentista.id}`}
                   className={styles.card}
-                  onClick={(evento) => {
-                    if (dentista.local) evento.preventDefault();
-                  }}
                 >
                   <div className={styles.cardTop}>
                     <div className={styles.cardLeft}>
@@ -530,9 +488,7 @@ export function DoctorList() {
                     <button
                       type="button"
                       className={styles.botaoVerPerfil}
-                      onClick={() => {
-                        if (!dentista.local) navigate(`/dentistas/${dentista.id}`);
-                      }}
+                      onClick={() => navigate(`/dentistas/${dentista.id}`)}
                     >
                       Ver Perfil / Agenda
                     </button>
@@ -551,34 +507,22 @@ export function DoctorList() {
 
                     {menuAberto && (
                       <div className={styles.menuAcoes} role="menu">
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className={styles.menuAcao}
-                          onClick={() => {
-                            setMenuAbertoId(null);
-                            if (!dentista.local) {
+                        {gerenciaUsuarios && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className={styles.menuAcao}
+                            onClick={() => {
+                              setMenuAbertoId(null);
                               navigate(`/dentistas/${dentista.id}`, {
                                 state: { abrirEdicao: true },
                               });
-                            }
-                          }}
-                        >
-                          <Pencil size={16} aria-hidden="true" />
-                          Editar Cadastro
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className={styles.menuAcao}
-                          onClick={() => {
-                            setMenuAbertoId(null);
-                            navigate('/permissoes');
-                          }}
-                        >
-                          <ShieldCheck size={16} aria-hidden="true" />
-                          Permissões
-                        </button>
+                            }}
+                          >
+                            <Pencil size={16} aria-hidden="true" />
+                            Editar Cadastro
+                          </button>
+                        )}
                         <button
                           type="button"
                           role="menuitem"
@@ -603,7 +547,7 @@ export function DoctorList() {
             loading={loading}
             error={error}
             onRetry={reload}
-            forbiddenMessage="Apenas administradores podem ver a lista de dentistas."
+            forbiddenMessage="Você não tem permissão para ver o diretório de dentistas."
           />
 
           {!loading && !error && dentistasFiltrados.length === 0 && (
@@ -650,30 +594,6 @@ export function DoctorList() {
           </footer>
         )}
       </section>
-
-      <button
-        type="button"
-        className={styles.fab}
-        onClick={() => setModalNovoDentista(true)}
-        aria-label="Cadastrar dentista"
-        title="Cadastrar Dentista"
-      >
-        <Plus size={26} />
-      </button>
-
-      {modalNovoDentista && (
-        <ModalNovoDentista
-          onCancelar={() => {
-            setModalNovoDentista(false);
-            setErroCadastro('');
-            setErroCampos(null);
-          }}
-          onSalvar={salvarNovoDentista}
-          salvando={salvandoDentista}
-          erro={erroCadastro}
-          erroCampos={erroCampos}
-        />
-      )}
     </div>
   );
 }

@@ -1,13 +1,19 @@
-import { API_BASE_URL, API_ENDPOINTS } from '../api/config';
-import { authService } from './authService';
+import { API_ENDPOINTS } from '../api/config';
+import { apiGet } from './apiClient';
 
-/**
- * Consulta cliente/responsável legal no backend filtrando por CPF.
- * Endpoint: GET http://localhost:8080/clientes?cpf=:cpf
- * 
- * @param {string} cpf - CPF digitado pelo operador
- * @returns {Promise<{ found: boolean, data: { nome: string, rg: string, grauParentesco: string } | null }>}
- */
+function extrairItemResponsavel(json) {
+  if (Array.isArray(json)) {
+    return json.length > 0 ? json[0] : null;
+  }
+  if (json && Array.isArray(json.content)) {
+    return json.content.length > 0 ? json.content[0] : null;
+  }
+  if (json && typeof json === 'object') {
+    return json;
+  }
+  return null;
+}
+
 export async function searchGuardianByCpf(cpf) {
   const cleanCpf = (cpf || '').replace(/\D/g, '');
 
@@ -15,61 +21,34 @@ export async function searchGuardianByCpf(cpf) {
     return { found: false, data: null };
   }
 
+  let json;
+
   try {
-    const headers = authService.getAuthHeaders();
-
-    // 1. Tenta consulta passando CPF limpo (apenas números)
-    let url = `${API_BASE_URL}${API_ENDPOINTS.CLIENTES}?cpf=${encodeURIComponent(cleanCpf)}`;
-    let response = await fetch(url, {
-      method: 'GET',
-      headers,
-      credentials: 'include',
-    });
-
-    // Se não encontrou e o backend exigir formato com máscara, tenta também com a máscara
-    if (!response.ok && response.status !== 404 && response.status !== 401 && cpf.includes('.')) {
-      url = `${API_BASE_URL}${API_ENDPOINTS.CLIENTES}?cpf=${encodeURIComponent(cpf)}`;
-      response = await fetch(url, {
-        method: 'GET',
-        headers,
-        credentials: 'include',
-      });
-    }
-
-    if (response.status === 404 || response.status === 401) {
-      return { found: false, data: null };
-    }
-
-    if (!response.ok) {
-      return { found: false, data: null };
-    }
-
-    const json = await response.json();
-
-    // Tratamento de formato de retorno (objeto direto, lista ou Pageable)
-    let item = null;
-    if (Array.isArray(json)) {
-      item = json.length > 0 ? json[0] : null;
-    } else if (json && Array.isArray(json.content)) {
-      item = json.content.length > 0 ? json.content[0] : null;
-    } else if (json && typeof json === 'object') {
-      item = json;
-    }
-
-    if (item && (item.nome || item.nomeCompleto || item.nomeResponsavel || item.name)) {
-      return {
-        found: true,
-        data: {
-          nome: item.nome || item.nomeCompleto || item.nomeResponsavel || item.name || '',
-          rg: item.rg || item.rgResponsavel || '',
-          grauParentesco: item.grauParentesco || item.parentesco || 'Pai / Mãe',
-        },
-      };
-    }
-
-    return { found: false, data: null };
+    json = await apiGet(`${API_ENDPOINTS.CLIENTES}?cpf=${encodeURIComponent(cleanCpf)}`);
   } catch (error) {
-    console.error('Erro ao consultar cliente por CPF em http://localhost:8080/clientes:', error);
-    return { found: false, data: null };
+    if (error?.status !== 404 && error?.status !== 401 && cpf.includes('.')) {
+      try {
+        json = await apiGet(`${API_ENDPOINTS.CLIENTES}?cpf=${encodeURIComponent(cpf)}`);
+      } catch {
+        return { found: false, data: null };
+      }
+    } else {
+      return { found: false, data: null };
+    }
   }
+
+  const item = extrairItemResponsavel(json);
+
+  if (item && (item.nome || item.nomeCompleto || item.nomeResponsavel || item.name)) {
+    return {
+      found: true,
+      data: {
+        nome: item.nome || item.nomeCompleto || item.nomeResponsavel || item.name || '',
+        rg: item.rg || item.rgResponsavel || '',
+        grauParentesco: item.grauParentesco || item.parentesco || 'Pai / Mãe',
+      },
+    };
+  }
+
+  return { found: false, data: null };
 }

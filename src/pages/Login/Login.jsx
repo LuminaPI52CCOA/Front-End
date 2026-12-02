@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { Input } from '../../components/Input';
 import { Button } from '../../components/Button';
 import { SuccessOverlay } from '../../components/SuccessOverlay';
 import { authService } from '../../services/authService';
+import { isPrimeiroAcesso } from '../../utils/sessao';
 import { prefetchRotasAutenticadas } from '../../routes/paginasLazy';
 import styles from './Login.module.css';
 import logo from '../../assets/logo.png';
@@ -14,13 +15,23 @@ function Login() {
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
+  const [mostrarAjudaSenha, setMostrarAjudaSenha] = useState(false);
 
   const navigate = useNavigate();
+
+  if (!isSuccess && !loading && authService.isAuthenticated()) {
+    return (
+      <Navigate
+        to={isPrimeiroAcesso() ? '/redefinir-senha' : '/dashboard'}
+        replace
+      />
+    );
+  }
 
   async function fazerLogin(e) {
     if (e && e.preventDefault) e.preventDefault();
 
-    if (!email || !senha) {
+    if (!email.trim() || !senha) {
       setErro('Por favor, preencha todos os campos.');
       return;
     }
@@ -29,13 +40,20 @@ function Login() {
     setErro('');
 
     try {
-      await authService.login(email, senha);
+      const sessao = await authService.login(email, senha);
+      const exigeTrocaSenha = Boolean(sessao?.primeiroAcesso || isPrimeiroAcesso());
+
+      if (exigeTrocaSenha) {
+        navigate('/redefinir-senha', { replace: true });
+        return;
+      }
+
       setIsSuccess(true);
       prefetchRotasAutenticadas();
 
       setTimeout(() => {
-        navigate('/dashboard');
-      }, 2000);
+        navigate('/dashboard', { replace: true });
+      }, 1500);
     } catch (error) {
       setErro(error.message || 'Erro ao fazer login. Verifique suas credenciais.');
     } finally {
@@ -53,11 +71,16 @@ function Login() {
       )}
 
       <div className={styles.card}>
-        <img src={logo} alt="Logo Lumina" className={styles.logo} />
+        <img
+          src={logo}
+          alt="Logo Lumina"
+          className={styles.logo}
+          decoding="async"
+        />
 
         <h1 className={styles.title}>Login</h1>
 
-        <p className={styles.cargo}>Recepcionista</p>
+        <p className={styles.subtitulo}>Portal Clínico Lumina</p>
 
         {erro && (
           <div className={styles.erroMensagem} role="alert">
@@ -65,12 +88,13 @@ function Login() {
           </div>
         )}
 
-        <form onSubmit={fazerLogin}>
+        <form onSubmit={fazerLogin} noValidate>
           <Input
             id="email"
             label="Email:"
             name="email"
             type="email"
+            autoComplete="username"
             placeholder="lumina@email.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -82,6 +106,7 @@ function Login() {
             label="Senha:"
             name="senha"
             type="password"
+            autoComplete="current-password"
             placeholder="********"
             value={senha}
             onChange={(e) => setSenha(e.target.value)}
@@ -99,15 +124,20 @@ function Login() {
         </form>
 
         <div className={styles.footerLinks}>
-          <p>
-            Não possui conta?{' '}
-            <Link to="/cadastro" className={styles.linkDestaque}>
-              Cadastrar-se
-            </Link>
-          </p>
-          <a href="#" className={styles.esqueceu}>
+          <button
+            type="button"
+            className={styles.esqueceu}
+            aria-expanded={mostrarAjudaSenha}
+            onClick={() => setMostrarAjudaSenha((atual) => !atual)}
+          >
             Esqueceu a sua senha?
-          </a>
+          </button>
+
+          {mostrarAjudaSenha && (
+            <div className={styles.orientacaoAcesso} role="status">
+              Solicite um novo acesso ou o reenvio de senha provisória diretamente à recepção da clínica.
+            </div>
+          )}
         </div>
       </div>
     </div>

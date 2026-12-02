@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
-import { CalendarDays, Clock, Mail, Pencil, Phone, ShieldCheck } from 'lucide-react';
+import { CalendarDays, Clock, Mail, Pencil, Phone, Users } from 'lucide-react';
 import { Button } from '../Button';
 import { useDoctor } from '../../hooks/useDoctor';
-import { updateDoctor, deactivateDoctor } from '../../services/doctorService';
+import { updateDoctor } from '../../services/doctorService';
 import { useConsultas } from '../../context/ConsultasContexto';
 import { hojeISO } from '../../utils/datas';
 import { formatarTelefone } from '../../utils/formatar';
-import { isDentista } from '../../utils/sessao';
+import { isDentista, podeGerenciarUsuarios } from '../../utils/sessao';
 import { AlexaIntegrationCard } from '../AlexaIntegrationCard';
 import { BloqueioAgendaCard } from '../BloqueioAgendaCard';
 import { ModalEditarDentista } from '../ModalEditarDentista';
@@ -18,13 +18,6 @@ const IconeLapis = () => (
   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M12 20h9" />
     <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
-  </svg>
-);
-
-const IconeDesativar = () => (
-  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <circle cx="12" cy="12" r="9" />
-    <path d="m5.6 5.6 12.8 12.8" />
   </svg>
 );
 
@@ -62,67 +55,47 @@ const ABAS_MOBILE = [
   { id: 'desempenho', label: 'Desempenho/Consultas' },
 ];
 
-export function DoctorProfileOverview({ dentist: dentistProp }) {
+export function DoctorProfileOverview({ dentist: dentistProp, onReload }) {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const [confirmarDesativacao, setConfirmarDesativacao] = useState(false);
   const [editandoPerfil, setEditandoPerfil] = useState(
     () => Boolean(location.state?.abrirEdicao),
   );
   const [abaAtivaMobile, setAbaAtivaMobile] = useState('agenda');
-  const desativarBotaoRef = useRef(null);
-  const cancelarRef = useRef(null);
-  const confirmarRef = useRef(null);
 
-  const { dentist: loadedDentist, loading, error, reload } = useDoctor(id);
+  const { dentist: loadedDentist, loading: loadingApi, error, reload } = useDoctor(
+    dentistProp ? null : id,
+  );
+  const loading = !dentistProp && loadingApi;
   const dentist = dentistProp || loadedDentist;
   const usuarioDentista = isDentista();
+  const gerenciaUsuarios = podeGerenciarUsuarios();
 
   const { consultas } = useConsultas();
 
-  const pacientesHoje = useMemo(
-    () => {
-      if (!dentist?.id && !dentist?.nome) return 0;
-      return consultas.filter(
-        (consulta) =>
-          consulta.data === hojeISO() &&
-          (String(consulta.dentistaId) === String(dentist.id) ||
-            consulta.dentista === dentist.nome) &&
-          consulta.status !== 'Cancelado',
-      ).length;
-    },
-    [consultas, dentist],
-  );
+  const pacientesHoje = useMemo(() => {
+    if (!dentist?.id && !dentist?.nome) return 0;
+    return consultas.filter(
+      (consulta) =>
+        consulta.data === hojeISO() &&
+        (String(consulta.dentistaId) === String(dentist.id) ||
+          consulta.dentista === dentist.nome) &&
+        consulta.status !== 'Cancelado',
+    ).length;
+  }, [consultas, dentist]);
 
   const consultasHojeDentista = useMemo(() => {
-    if (!dentist?.nome) return [];
+    if (!dentist?.nome && !dentist?.id) return [];
     return consultas
       .filter(
         (consulta) =>
           consulta.data === hojeISO() &&
-          consulta.dentista === dentist.nome,
+          (String(consulta.dentistaId) === String(dentist.id) ||
+            consulta.dentista === dentist.nome),
       )
       .sort((a, b) => (a.inicio || '').localeCompare(b.inicio || ''));
   }, [consultas, dentist]);
-
-  const fecharConfirmacao = useCallback(() => {
-    setConfirmarDesativacao(false);
-    desativarBotaoRef.current?.focus();
-  }, []);
-
-  const desativarPerfil = async () => {
-    try {
-      if (dentist?.id) {
-        await deactivateDoctor(dentist.id);
-        reload();
-      }
-    } catch (err) {
-      console.error('Erro ao desativar perfil:', err);
-    } finally {
-      fecharConfirmacao();
-    }
-  };
 
   const abrirEdicao = () => {
     setEditandoPerfil(true);
@@ -133,17 +106,12 @@ export function DoctorProfileOverview({ dentist: dentistProp }) {
   };
 
   const salvarEdicao = async (dadosAtualizados) => {
-    try {
-      if (dentist?.id) {
-        await updateDoctor(dentist.id, dadosAtualizados);
-        reload();
-      }
-    } catch (err) {
-      console.error('Erro ao salvar dentista:', err);
-      alert(err.message || 'Erro ao atualizar dados do dentista');
-    } finally {
-      fecharEdicao();
+    if (dentist?.id) {
+      await updateDoctor(dentist.id, dadosAtualizados);
+      reload();
+      onReload?.();
     }
+    fecharEdicao();
   };
 
   useEffect(() => {
@@ -151,45 +119,28 @@ export function DoctorProfileOverview({ dentist: dentistProp }) {
     navigate(location.pathname, { replace: true, state: null });
   }, [location, navigate]);
 
-  useEffect(() => {
-    if (!confirmarDesativacao) return undefined;
-
-    cancelarRef.current?.focus();
-
-    const aoTeclar = (event) => {
-      if (event.key === 'Escape') {
-        fecharConfirmacao();
-        return;
-      }
-      if (event.key !== 'Tab') return;
-      event.preventDefault();
-      if (document.activeElement === confirmarRef.current) {
-        cancelarRef.current?.focus();
-      } else {
-        confirmarRef.current?.focus();
-      }
-    };
-
-    document.addEventListener('keydown', aoTeclar);
-    return () => document.removeEventListener('keydown', aoTeclar);
-  }, [confirmarDesativacao, fecharConfirmacao]);
-
   return (
     <div className={styles.page}>
       <header className={styles.pageHeader}>
-        <button
-          type="button"
-          className={styles.backButton}
-          onClick={() => navigate('/dentistas')}
-          aria-label="Voltar para lista de dentistas"
-        >
-          <IconeVoltar />
-        </button>
+        {!usuarioDentista && (
+          <button
+            type="button"
+            className={styles.backButton}
+            onClick={() => navigate('/dentistas')}
+            aria-label="Voltar para lista de dentistas"
+          >
+            <IconeVoltar />
+          </button>
+        )}
         <h1 className={styles.pageTitle}>Perfil do Dentista</h1>
       </header>
 
       {loading && <p className={styles.loading}>Carregando perfil do dentista…</p>}
-      {error && <p className={styles.error} role="alert">Não foi possível carregar os dados do dentista.</p>}
+      {error && (
+        <p className={styles.error} role="alert">
+          Não foi possível carregar os dados do dentista.
+        </p>
+      )}
 
       {!loading && !error && dentist && (
         <>
@@ -208,7 +159,7 @@ export function DoctorProfileOverview({ dentist: dentistProp }) {
                         : styles.headerMobileBadgeInativo
                     }`}
                   >
-                    {dentist.status}
+                    {dentist.status || 'Ativo'}
                   </span>
                 </div>
                 <div className={styles.headerMobileMeta}>
@@ -255,23 +206,18 @@ export function DoctorProfileOverview({ dentist: dentistProp }) {
               <p className={styles.specialty}>{dentist.especialidade || 'Clínica Geral'}</p>
             </div>
 
-            <div className={styles.headerActions}>
-              {!usuarioDentista && (
+            {gerenciaUsuarios && (
+              <div className={styles.headerActions}>
                 <Button variant="outline" type="button" onClick={abrirEdicao}>
                   <IconeLapis />
                   Editar Perfil
                 </Button>
-              )}
-              <Button
-                variant="outline"
-                type="button"
-                ref={desativarBotaoRef}
-                onClick={() => setConfirmarDesativacao(true)}
-              >
-                <IconeDesativar />
-                Desativar Perfil
-              </Button>
-            </div>
+                <Button variant="outline" type="button" onClick={() => navigate('/equipe')}>
+                  <Users size={15} aria-hidden="true" />
+                  Gerenciar na Equipe
+                </Button>
+              </div>
+            )}
           </section>
 
           <nav className={styles.tabsBarDesktop} role="tablist" aria-label="Seções do perfil">
@@ -316,22 +262,22 @@ export function DoctorProfileOverview({ dentist: dentistProp }) {
               <CalendarDays size={18} aria-hidden="true" />
               Ver Agenda Completa
             </button>
-            <div className={styles.mobileAcoesSecundarias}>
-              {!usuarioDentista && (
+            {gerenciaUsuarios && (
+              <div className={styles.mobileAcoesSecundarias}>
                 <button type="button" className={styles.botaoAcaoSecundario} onClick={abrirEdicao}>
                   <Pencil size={16} aria-hidden="true" />
                   Editar Perfil
                 </button>
-              )}
-              <button
-                type="button"
-                className={styles.botaoAcaoSecundario}
-                onClick={() => navigate('/permissoes')}
-              >
-                <ShieldCheck size={16} aria-hidden="true" />
-                Ajustar Permissões
-              </button>
-            </div>
+                <button
+                  type="button"
+                  className={styles.botaoAcaoSecundario}
+                  onClick={() => navigate('/equipe')}
+                >
+                  <Users size={16} aria-hidden="true" />
+                  Gerenciar Equipe
+                </button>
+              </div>
+            )}
           </div>
 
           {usuarioDentista && (
@@ -471,7 +417,9 @@ export function DoctorProfileOverview({ dentist: dentistProp }) {
               <dl className={styles.contactInfo}>
                 <div className={styles.fieldGroup}>
                   <dt className={styles.fieldLabel}>Telefone:</dt>
-                  <dd className={styles.fieldValue}>{formatarTelefone(dentist.telefone) || 'Não informado'}</dd>
+                  <dd className={styles.fieldValue}>
+                    {formatarTelefone(dentist.telefone) || 'Não informado'}
+                  </dd>
                 </div>
                 <div className={styles.fieldGroup}>
                   <dt className={styles.fieldLabel}>Email:</dt>
@@ -497,49 +445,6 @@ export function DoctorProfileOverview({ dentist: dentistProp }) {
             </article>
           </div>
         </>
-      )}
-
-      {confirmarDesativacao && (
-        <div
-          className={styles.modalOverlay}
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) fecharConfirmacao();
-          }}
-        >
-          <div
-            className={styles.modalBox}
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="titulo-desativar"
-            aria-describedby="descricao-desativar"
-          >
-            <h2 id="titulo-desativar" className={styles.modalTitulo}>
-              Desativar Perfil?
-            </h2>
-            <p id="descricao-desativar" className={styles.modalTexto}>
-              O perfil de {dentist.nome} ficará inativo. É possível reativá-lo depois.
-            </p>
-            <div className={styles.modalAcoes}>
-              <Button
-                variant="outline"
-                type="button"
-                ref={cancelarRef}
-                onClick={fecharConfirmacao}
-              >
-                Cancelar
-              </Button>
-              <Button
-                variant="danger"
-                type="button"
-                ref={confirmarRef}
-                onClick={desativarPerfil}
-              >
-                Desativar Perfil
-              </Button>
-            </div>
-          </div>
-        </div>
       )}
 
       {editandoPerfil && (

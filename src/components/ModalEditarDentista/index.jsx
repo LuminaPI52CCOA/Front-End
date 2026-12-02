@@ -1,9 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { dentistaEdicaoSchema, ESPECIALIDADES, STATUS_OPTIONS } from '../../schemas/dentistaEdicaoSchema';
+import { dentistaEdicaoSchema } from '../../schemas/dentistaEdicaoSchema';
 import { FormInput } from '../PatientRegistration/FormInput/FormInput';
-import { FormSelect } from '../PatientRegistration/FormSelect/FormSelect';
 import { Button } from '../Button';
 import styles from './styles.module.css';
 
@@ -13,42 +12,18 @@ const IconeFechar = () => (
   </svg>
 );
 
-const formatarTelefone = (tel) => {
-  if (!tel) return '';
-  const nums = tel.replace(/\D/g, '');
-  if (nums.length === 11) {
-    return `(${nums.slice(0, 2)}) ${nums.slice(2, 7)}-${nums.slice(7, 11)}`;
-  }
-  if (nums.length === 10) {
-    return `(${nums.slice(0, 2)}) ${nums.slice(2, 6)}-${nums.slice(6, 10)}`;
-  }
-  return tel;
-};
-
-const valoresIniciaisDe = (dentista) => {
-  if (!dentista) {
-    return {
-      nomeCompleto: '',
-      email: '',
-      telefone: '',
-      especialidades: [],
-      status: 'Ativo',
-    };
-  }
-  return {
-    nomeCompleto: dentista.nome ?? '',
-    email: dentista.email ?? '',
-    telefone: formatarTelefone(dentista.telefone ?? ''),
-    especialidades: dentista.especialidades ? [dentista.especialidades] : (dentista.especialidade ? [dentista.especialidade] : []),
-    status: dentista.status ?? 'Ativo',
-  };
-};
+const valoresIniciaisDe = (dentista) => ({
+  nomeCompleto: dentista?.nome ?? '',
+  email: dentista?.email ?? '',
+  cro: dentista?.cro ?? '',
+});
 
 export function ModalEditarDentista({ dentist, onCancelar, onSalvar }) {
+  const [erroSalvar, setErroSalvar] = useState('');
   const {
     control,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(dentistaEdicaoSchema),
     defaultValues: valoresIniciaisDe(dentist),
@@ -61,22 +36,25 @@ export function ModalEditarDentista({ dentist, onCancelar, onSalvar }) {
     fecharRef.current?.focus();
 
     const aoTeclar = (evento) => {
-      if (evento.key === 'Escape') onCancelar();
+      if (evento.key === 'Escape' && !isSubmitting) onCancelar();
     };
 
     document.addEventListener('keydown', aoTeclar);
     return () => document.removeEventListener('keydown', aoTeclar);
-  }, [onCancelar]);
+  }, [onCancelar, isSubmitting]);
 
-  const enviar = (dados) => {
-    onSalvar({
-      id: dentist.id,
-      nome: dados.nomeCompleto.trim(),
-      email: dados.email.trim(),
-      telefone: dados.telefone.replace(/\D/g, ''),
-      especialidades: dados.especialidades,
-      status: dados.status,
-    });
+  const enviar = async (dados) => {
+    setErroSalvar('');
+    try {
+      await onSalvar({
+        id: dentist.id,
+        nome: dados.nomeCompleto.trim(),
+        email: dados.email.trim(),
+        cro: dados.cro.trim(),
+      });
+    } catch (err) {
+      setErroSalvar(err?.message || 'Não foi possível salvar os dados do dentista.');
+    }
   };
 
   return (
@@ -84,7 +62,7 @@ export function ModalEditarDentista({ dentist, onCancelar, onSalvar }) {
       className={styles.overlay}
       role="presentation"
       onMouseDown={(evento) => {
-        if (evento.target === evento.currentTarget) onCancelar();
+        if (evento.target === evento.currentTarget && !isSubmitting) onCancelar();
       }}
     >
       <div
@@ -103,6 +81,7 @@ export function ModalEditarDentista({ dentist, onCancelar, onSalvar }) {
             type="button"
             className={styles.botaoFechar}
             onClick={onCancelar}
+            disabled={isSubmitting}
             aria-label="Fechar edição de perfil"
           >
             <IconeFechar />
@@ -110,8 +89,14 @@ export function ModalEditarDentista({ dentist, onCancelar, onSalvar }) {
         </header>
 
         <form onSubmit={handleSubmit(enviar)} noValidate>
+          {erroSalvar && (
+            <p role="alert" style={{ color: 'var(--cor-erro)', fontSize: '13px', marginBottom: '12px' }}>
+              {erroSalvar}
+            </p>
+          )}
+
           <div className={styles.bloco}>
-            <h3 className={styles.blocoTitulo}>Dados pessoais</h3>
+            <h3 className={styles.blocoTitulo}>Dados cadastrais</h3>
             <div className={styles.grade}>
               <Controller
                 name="nomeCompleto"
@@ -121,6 +106,7 @@ export function ModalEditarDentista({ dentist, onCancelar, onSalvar }) {
                     {...field}
                     label="Nome completo"
                     placeholder="Nome do dentista"
+                    disabled={isSubmitting}
                     error={errors.nomeCompleto?.message}
                   />
                 )}
@@ -135,55 +121,22 @@ export function ModalEditarDentista({ dentist, onCancelar, onSalvar }) {
                     type="email"
                     label="E-mail profissional"
                     placeholder="email@exemplo.com"
+                    disabled={isSubmitting}
                     error={errors.email?.message}
                   />
                 )}
               />
 
               <Controller
-                name="telefone"
+                name="cro"
                 control={control}
                 render={({ field }) => (
                   <FormInput
                     {...field}
-                    label="Telefone / WhatsApp"
-                    placeholder="(11) 90000-0000"
-                    mask="(00) 00000-0000"
-                    error={errors.telefone?.message}
-                  />
-                )}
-              />
-            </div>
-          </div>
-
-          <div className={styles.bloco}>
-            <h3 className={styles.blocoTitulo}>Dados profissionais</h3>
-            <div className={styles.grade}>
-              <Controller
-                name="especialidades"
-                control={control}
-                render={({ field }) => (
-                  <FormSelect
-                    {...field}
-                    label="Especialidades"
-                    options={ESPECIALIDADES}
-                    placeholder="Selecione uma ou mais"
-                    error={errors.especialidades?.message}
-                    multiple
-                  />
-                )}
-              />
-
-              <Controller
-                name="status"
-                control={control}
-                render={({ field }) => (
-                  <FormSelect
-                    {...field}
-                    label="Status"
-                    options={STATUS_OPTIONS}
-                    placeholder="Selecione"
-                    error={errors.status?.message}
+                    label="CRO"
+                    placeholder="SP-CD-12345"
+                    disabled={isSubmitting}
+                    error={errors.cro?.message}
                   />
                 )}
               />
@@ -191,11 +144,16 @@ export function ModalEditarDentista({ dentist, onCancelar, onSalvar }) {
           </div>
 
           <div className={styles.acoes}>
-            <Button variant="outline" type="button" onClick={onCancelar}>
+            <Button
+              variant="outline"
+              type="button"
+              onClick={onCancelar}
+              disabled={isSubmitting}
+            >
               Cancelar
             </Button>
-            <Button variant="primary" type="submit">
-              Salvar alterações
+            <Button variant="primary" type="submit" disabled={isSubmitting}>
+              {isSubmitting ? 'Salvando...' : 'Salvar alterações'}
             </Button>
           </div>
         </form>

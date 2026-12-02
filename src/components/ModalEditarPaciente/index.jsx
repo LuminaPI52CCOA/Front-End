@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useForm, Controller } from 'react-hook-form';
+import { useForm, Controller, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { calculateAge } from '../PatientRegistration/patientSchema';
 import { pacienteEdicaoSchema } from '../../schemas/pacienteEdicaoSchema';
@@ -27,7 +27,6 @@ export function ModalEditarPaciente({ paciente, onCancelar, onSalvar }) {
   const {
     control,
     handleSubmit,
-    watch,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(pacienteEdicaoSchema),
@@ -36,7 +35,7 @@ export function ModalEditarPaciente({ paciente, onCancelar, onSalvar }) {
   });
 
   const fecharRef = useRef(null);
-  const dataNascimento = watch('dataNascimento');
+  const dataNascimento = useWatch({ control, name: 'dataNascimento' });
   const idade = dataNascimento ? calculateAge(dataNascimento) : null;
 
   useEffect(() => {

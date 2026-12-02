@@ -1,32 +1,22 @@
 import { apiGet, apiPost, apiPatch, apiDelete } from './apiClient';
+import { isSafeHttpUrl } from '../utils/urlSegura';
 
-/**
- * Busca todos os tipos de mídia disponíveis (padrões globais + criados pelo dentista).
- */
+const enc = (valor) => encodeURIComponent(String(valor));
+
 export async function getTiposMidia() {
   return apiGet('/tipos-midia');
 }
 
-/**
- * Cadastra um novo tipo de mídia personalizado vinculado ao dentista autenticado.
- */
 export async function criarTipoMidia(nome, descricao = '') {
   return apiPost('/tipos-midia', { nome, descricao });
 }
 
-/**
- * Inicia o upload em lote solicitando Pre-signed PUT URLs ao backend.
- */
 export async function iniciarUpload(clienteId, payload) {
-  return apiPost(`/clientes/${clienteId}/midias/iniciar-upload`, payload);
+  return apiPost(`/clientes/${enc(clienteId)}/midias/iniciar-upload`, payload);
 }
 
-/**
- * Envia o binário do arquivo diretamente para o Amazon S3 via PUT com monitoramento de progresso.
- */
 export function fazerUploadS3(uploadUrl, file, onProgress) {
-  // Fallback para desenvolvimento local sem credenciais AWS ativas
-  if (uploadUrl && uploadUrl.includes('mock-presigned-put=true')) {
+  if (import.meta.env.DEV && uploadUrl && uploadUrl.includes('mock-presigned-put=true')) {
     return new Promise((resolve) => {
       let progresso = 0;
       const interval = setInterval(() => {
@@ -38,6 +28,10 @@ export function fazerUploadS3(uploadUrl, file, onProgress) {
         }
       }, 80);
     });
+  }
+
+  if (!isSafeHttpUrl(uploadUrl, { exigirHttps: import.meta.env.PROD })) {
+    return Promise.reject(new Error('URL de upload inválida ou insegura.'));
   }
 
   return new Promise((resolve, reject) => {
@@ -70,16 +64,10 @@ export function fazerUploadS3(uploadUrl, file, onProgress) {
   });
 }
 
-/**
- * Notifica o backend da conclusão do upload no S3 para validação e ativação da mídia.
- */
 export async function confirmarUpload(clienteId, midiaId) {
-  return apiPatch(`/clientes/${clienteId}/midias/${midiaId}/confirmar`);
+  return apiPatch(`/clientes/${enc(clienteId)}/midias/${enc(midiaId)}/confirmar`);
 }
 
-/**
- * Lista as mídias clínicas ativas do paciente com filtros opcionais.
- */
 export async function getMidias(clienteId, filtros = {}) {
   const query = new URLSearchParams();
   if (filtros.tipoId) query.append('tipoId', filtros.tipoId);
@@ -88,16 +76,12 @@ export async function getMidias(clienteId, filtros = {}) {
   if (filtros.data) query.append('data', filtros.data);
 
   const queryString = query.toString();
-  const endpoint = queryString
-    ? `/clientes/${clienteId}/midias?${queryString}`
-    : `/clientes/${clienteId}/midias`;
+  const base = `/clientes/${enc(clienteId)}/midias`;
+  const endpoint = queryString ? `${base}?${queryString}` : base;
 
   return apiGet(endpoint);
 }
 
-/**
- * Executa soft delete em uma mídia clínica.
- */
 export async function excluirMidia(clienteId, midiaId) {
-  return apiDelete(`/clientes/${clienteId}/midias/${midiaId}`);
+  return apiDelete(`/clientes/${enc(clienteId)}/midias/${enc(midiaId)}`);
 }

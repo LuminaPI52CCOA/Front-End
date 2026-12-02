@@ -6,6 +6,10 @@ on:
     paths:
       - "src/**"
       - "public/**"
+      - "index.html"
+      - "nginx.conf"
+      - "Dockerfile"
+      - "eslint.config.js"
       - "package.json"
       - "package-lock.json"
       - "vite.config.js"
@@ -15,10 +19,17 @@ on:
     paths:
       - "src/**"
       - "public/**"
+      - "index.html"
+      - "nginx.conf"
+      - "Dockerfile"
+      - "eslint.config.js"
       - "package.json"
       - "package-lock.json"
       - "vite.config.js"
       - ".github/workflows/frontend-*.yml"
+
+permissions:
+  contents: read
 
 jobs:
   build-and-lint:
