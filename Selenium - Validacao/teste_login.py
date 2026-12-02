@@ -1,36 +1,24 @@
-# pip install selenium webdriver-manager
-
-from selenium import webdriver
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import TimeoutException
-from selenium.webdriver.chrome.service import Service
-from webdriver_manager.chrome import ChromeDriverManager
-from selenium.webdriver.chrome.options import Options as ChromeOptions
-from selenium.webdriver.common.by import By
-import traceback
-import os
 import sys
+import traceback
+from selenium.common.exceptions import TimeoutException
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.ui import WebDriverWait
+import os
 
-servico = Service(ChromeDriverManager().install())
+from webdriver_utils import BASE_URL, criar_driver, salvar_screenshot_erro
 
-opcoes_adicionais = ChromeOptions()
-# opcoes_adicionais.add_argument('--headless=new')
-
-driver = webdriver.Chrome(service=servico, options=opcoes_adicionais)
-driver.set_window_size(1280, 800)
-
-url_base = "http://localhost:5173"
-espera = WebDriverWait(driver, 5)
-
-os.makedirs("./telas_erros", exist_ok=True)
+driver = criar_driver(1280, 800)
+espera = WebDriverWait(driver, 8)
 sucesso = False
 
 try:
     print("Iniciando testes da página de Login...")
 
-    # 1. Navegar até a página de Login
-    driver.get(f"{url_base}/login")
+    # 1. Navegar até a página de Login e limpar sessão anterior
+    driver.get(f"{BASE_URL}/login")
+    driver.execute_script("window.localStorage.clear();")
+    driver.get(f"{BASE_URL}/login")
 
     # 2. Verificar carregamento do título e subtítulo unificado do portal
     titulo_login = espera.until(EC.visibility_of_element_located((By.TAG_NAME, "h1")))
@@ -91,6 +79,26 @@ try:
         "Orientação para procurar a recepção não foi exibida."
     )
 
+    # 8. Submissão contra o backend (real se credenciais estiverem definidas, ou validação de erro)
+    email_real = os.environ.get("SELENIUM_LOGIN_EMAIL", "").strip()
+    senha_real = os.environ.get("SELENIUM_LOGIN_SENHA", "")
+
+    if email_real and senha_real:
+        input_email.clear()
+        input_email.send_keys(email_real)
+        input_senha.clear()
+        input_senha.send_keys(senha_real)
+        botao_acessar.click()
+        espera.until(lambda d: "/dashboard" in d.current_url or "/redefinir-senha" in d.current_url)
+    else:
+        botao_acessar.click()
+        alerta_resposta = espera.until(
+            EC.visibility_of_element_located((By.CSS_SELECTOR, "[role='alert']"))
+        )
+        assert len(alerta_resposta.text.strip()) > 0, (
+            "Esperava feedback de erro ao tentar login sem backend/credenciais válidas."
+        )
+
     sucesso = True
     print("\r\n ✅ Testes da página de Login passaram com sucesso! 💯 \r\n")
 
@@ -98,8 +106,7 @@ except Exception as e:
     print(f"\r\n ❌ Ocorreu um erro no teste da página de Login: {e}")
     if isinstance(e, TimeoutException):
         traceback.print_exc()
-    driver.save_screenshot("./telas_erros/teste_login.png")
-    print("📸 Captura de tela do erro salva em ./telas_erros/teste_login.png")
+    salvar_screenshot_erro(driver, "teste_login")
 
 finally:
     driver.quit()
