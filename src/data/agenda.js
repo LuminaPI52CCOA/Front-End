@@ -34,6 +34,9 @@ export const MESES_ABREV = [
   'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ',
 ];
 
+export const FIM_EXPEDIENTE = '20:00';
+export const INTERVALO_HORARIO_MINUTOS = 15;
+
 export function rotuloHoje() {
   const data = new Date();
   return `Hoje: ${String(data.getDate()).padStart(2, '0')} ${

@@ -353,7 +353,7 @@ export function DoctorProfileOverview({ dentist: dentistProp, onReload }) {
                     {['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'].map((dia) => (
                       <div key={dia} className={styles.escalaItem}>
                         <span className={styles.escalaDia}>{dia}</span>
-                        <span className={styles.escalaHorario}>08:00 - 18:00</span>
+                        <span className={styles.escalaHorario}>08:00 - 20:00</span>
                       </div>
                     ))}
                   </div>

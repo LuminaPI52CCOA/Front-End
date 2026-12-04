@@ -229,7 +229,7 @@ export function CalendarioGradePrincipal({ selectedDate, filtros }) {
           slotDuration="00:15:00"
           slotLabelInterval="00:15:00"
           slotMinTime="08:00:00"
-          slotMaxTime="18:00:00"
+          slotMaxTime="21:00:00"
           slotLabelFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
           contentHeight={500}
           expandRows={false}

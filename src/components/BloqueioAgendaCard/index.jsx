@@ -15,8 +15,8 @@ const TIPOS_BLOQUEIO = [
 
 const TURNOS = [
   { value: 'manha', label: 'Manhã (08:00 - 12:00)' },
-  { value: 'tarde', label: 'Tarde (13:00 - 18:00)' },
-  { value: 'dia_todo', label: 'Dia Todo (08:00 - 18:00)' },
+  { value: 'tarde', label: 'Tarde (13:00 - 20:00)' },
+  { value: 'dia_todo', label: 'Dia Todo (08:00 - 20:00)' },
 ];
 
 const consultaPertenceAoTurno = (consulta, turnoBloqueio) => {
