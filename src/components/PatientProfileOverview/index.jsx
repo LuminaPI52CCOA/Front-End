@@ -14,10 +14,12 @@ import FormularioAgendamento from '../agendamento/FormularioAgendamento';
 import CalendarioAgendamento from '../agendamento/CalendarioAgendamento';
 import HorariosDisponiveis from '../agendamento/HorariosDisponiveis';
 import ModalEditarPaciente from '../ModalEditarPaciente';
+import { HistoricoPaciente } from '../HistoricoPaciente';
 import { updatePatient } from '../../services/patientService';
 
 const abas = [
   { id: 'visao-geral', rotulo: 'Visão Geral' },
+  { id: 'historico', rotulo: 'Histórico' },
   { id: 'anamnese', rotulo: 'Anamnese' },
   { id: 'fotos-midias', rotulo: 'Fotos e Mídias' },
 ];
@@ -114,6 +116,7 @@ export function PatientProfileOverview() {
   const isMobile = useMediaQuery('(max-width: 768px)');
   const [abaAtiva, setAbaAtiva] = useState('visao-geral');
   const [anamneseIniciada, setAnamneseIniciada] = useState(false);
+  const [historicoIniciado, setHistoricoIniciado] = useState(false);
   const [confirmarDesativacao, setConfirmarDesativacao] = useState(false);
   const [editarConsulta, setEditarConsulta] = useState(null);
   const [rascunhoEdicao, setRascunhoEdicao] = useState(null);
@@ -308,6 +311,13 @@ export function PatientProfileOverview() {
   const selecionarAba = (id) => {
     setAbaAtiva(id);
     if (id === 'anamnese') setAnamneseIniciada(true);
+    if (id === 'historico') setHistoricoIniciado(true);
+  };
+
+  const abrirHistorico = () => {
+    const indice = abas.findIndex((aba) => aba.id === 'historico');
+    selecionarAba('historico');
+    if (indice >= 0) tabRefs.current[indice]?.focus();
   };
 
   const aoTeclarNaAba = (event, indice) => {
@@ -559,6 +569,13 @@ return (
                         {ultima ? (
                           <>
                             <strong className={styles.consultDate}>{formatarData(ultima.data)}</strong>
+                            <button
+                              type="button"
+                              className={styles.consultDetalhes}
+                              onClick={abrirHistorico}
+                            >
+                              Ver detalhes
+                            </button>
                           </>
                         ) : (
                           <span className={styles.consultEmpty}>Nenhuma consulta anterior.</span>
@@ -568,6 +585,18 @@ return (
                   </ol>
                 </article>
               </div>
+            </div>
+          )}
+
+          {historicoIniciado && (
+            <div
+              role="tabpanel"
+              id="painel-historico"
+              aria-labelledby="aba-historico"
+              tabIndex={0}
+              hidden={abaAtiva !== 'historico'}
+            >
+              <HistoricoPaciente pacienteId={paciente.id} />
             </div>
           )}
 
