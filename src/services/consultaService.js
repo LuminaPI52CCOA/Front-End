@@ -40,6 +40,7 @@ export function normalizarConsulta(consulta) {
     dentistaId: consulta.usuario?.idUsuario ?? null,
     dentistaNome: consulta.usuario?.nome ?? '',
     dentista: consulta.usuario?.nome ?? '',
+    dentistaCro: consulta.usuario?.cro ?? consulta.usuario?.croDentista ?? '',
     especialidadeId: consulta.especialidade?.idEspecialidade ?? null,
     especialidade: consulta.especialidade?.nome ?? 'Clínica Geral',
     status: STATUS_PARA_ROTULO[statusApi] ?? 'Pendente',
@@ -51,7 +52,7 @@ export function normalizarConsulta(consulta) {
   };
 }
 
-export async function listConsultas({ dataInicio, dataFim, dentistaId } = {}) {
+export async function listConsultas({ dataInicio, dataFim, dentistaId, signal } = {}) {
   const qs = new URLSearchParams();
   if (dataInicio) qs.set('dataInicio', dataInicio);
   if (dataFim) qs.set('dataFim', dataFim);
@@ -66,16 +67,107 @@ export async function listConsultas({ dataInicio, dataFim, dentistaId } = {}) {
   const sufixo = qs.toString() ? `?${qs.toString()}` : '';
 
   try {
-    const consultas = await apiGet(`${base}${sufixo}`);
+    const consultas = await apiGet(`${base}${sufixo}`, { signal });
     return (Array.isArray(consultas) ? consultas : []).map(normalizarConsulta);
   } catch (error) {
     if (error?.status === 403 && !idDentistaAlvo && sessao?.userId) {
       base = API_ENDPOINTS.CONSULTAS_DENTISTA(sessao.userId);
-      const consultas = await apiGet(`${base}${sufixo}`);
+      const consultas = await apiGet(`${base}${sufixo}`, { signal });
       return (Array.isArray(consultas) ? consultas : []).map(normalizarConsulta);
     }
     throw error;
   }
+}
+
+const ACHADOS_CLINICOS = [
+  { termo: /carie/, rotulo: 'Cárie' },
+  { termo: /restaura/, rotulo: 'Restauração' },
+  { termo: /canal|endodont/, rotulo: 'Canal' },
+  { termo: /profilax|limpeza/, rotulo: 'Profilaxia' },
+  { termo: /periodont|gengiv|raspagem/, rotulo: 'Periodontal' },
+  { termo: /extrac|exodont/, rotulo: 'Extração' },
+];
+
+function normalizarTexto(valor) {
+  return String(valor ?? '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function derivarAchados(observacoes) {
+  const texto = normalizarTexto(observacoes);
+  if (!texto) return [];
+  return ACHADOS_CLINICOS.filter(({ termo }) => termo.test(texto)).map(
+    ({ rotulo }) => rotulo,
+  );
+}
+
+function normalizarDentes(dentes) {
+  if (!Array.isArray(dentes)) return [];
+  const unicos = new Set();
+  dentes.forEach((dente) => {
+    const numero = String(dente ?? '').trim();
+    if (/^\d{1,2}$/.test(numero)) unicos.add(numero.padStart(2, '0'));
+  });
+  return [...unicos];
+}
+
+function resumirObservacoes(observacoes) {
+  const texto = String(observacoes ?? '').trim();
+  if (!texto) return '';
+  const primeiraLinha = texto.split(/\n+/)[0].trim();
+  return primeiraLinha.length > 140 ? `${primeiraLinha.slice(0, 137)}...` : primeiraLinha;
+}
+
+export function normalizarHistorico(consulta) {
+  const base = consulta ?? {};
+  const observacoes = String(base.observacoes ?? '').trim();
+  const tipoDente = String(base.tipoDente ?? '').trim();
+  const dentes = base.pularOdontograma ? [] : normalizarDentes(base.dentes);
+  const especialidade = base.especialidade || 'Clínica Geral';
+  const resumo =
+    resumirObservacoes(observacoes) ||
+    `${especialidade}${tipoDente ? ` - ${tipoDente}` : ''}`;
+
+  const partesDetalhe = [];
+  if (observacoes) partesDetalhe.push(observacoes);
+  if (tipoDente) partesDetalhe.push(`Tipo de dente: ${tipoDente}`);
+
+  return {
+    id: String(base.id),
+    data: base.data ?? '',
+    hora: base.inicio || '',
+    dentista: base.dentistaNome || base.dentista || 'Dentista não informado',
+    especialidade,
+    cro: base.dentistaCro || '',
+    status: base.statusApi === 'CONCLUIDA' ? 'concluida' : 'acompanhamento',
+    dentes,
+    achados: derivarAchados(observacoes),
+    tipoDente,
+    resumo,
+    detalhes: partesDetalhe.join('\n\n') || 'Sem observações registradas.',
+  };
+}
+
+export async function listarHistoricoPaciente(pacienteId, { signal } = {}) {
+  if (!pacienteId) return [];
+
+  const consultas = await listConsultas({ signal });
+  const hoje = new Date().toISOString().slice(0, 10);
+
+  return consultas
+    .filter((consulta) => String(consulta.pacienteId) === String(pacienteId))
+    .filter((consulta) => consulta.statusApi !== 'CANCELADA')
+    .filter(
+      (consulta) =>
+        consulta.statusApi === 'CONCLUIDA' || (consulta.data && consulta.data < hoje),
+    )
+    .map(normalizarHistorico)
+    .sort((a, b) => {
+      if (a.data !== b.data) return b.data.localeCompare(a.data);
+      return (b.hora || '').localeCompare(a.hora || '');
+    });
 }
 
 export async function buscarConsultaPorId(id) {
